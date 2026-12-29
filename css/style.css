@@ -130,4 +130,5 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
   aside ul{display:flex;overflow-x:auto}aside label{display:flex;align-items:center;gap:8px;margin:0;white-space:nowrap}aside label input{margin:0;padding:5px 10px}
   .msg{max-width:90%}
 }
+@media(max-width:380px){nav button{padding:8px 5px;font-size:.88rem}}
 @media(prefers-reduced-motion:reduce){*,::before{transition-duration:.01ms!important;animation-duration:.01ms!important}}
