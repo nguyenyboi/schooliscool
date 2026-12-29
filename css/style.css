@@ -103,14 +103,15 @@ aside ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 aside li button{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;padding:6px 8px;border-radius:8px;font-weight:700;color:var(--c)}
 aside li button:hover{background:#21423a}aside li button:focus-visible{outline:3px solid var(--c)}
 aside li small{display:block;font-weight:400;color:var(--dim)}
-aside label{margin-top:auto;font-size:.85rem;color:var(--dim)}aside label input{width:100%;margin-top:4px}
+#brains{margin-top:auto;font-size:.85rem}#brains p{font-size:.8rem;line-height:1.35}#brains input{accent-color:var(--accent);width:auto;margin:0 4px 0 0}
+aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margin-top:4px}
 @keyframes in{from{opacity:0;transform:translateY(8px)}}
 
 @media(max-width:760px){
   header{flex-direction:column;align-items:center;padding-bottom:8px}
   .talk{height:calc(100dvh - 200px)}
   #chat{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
-  aside{padding:8px 12px;gap:6px}aside h2,aside li small{display:none}
+  aside{padding:8px 12px;gap:6px}aside h2,aside li small,#brains p{display:none}
   aside ul{display:flex;overflow-x:auto}aside label{display:flex;align-items:center;gap:8px;margin:0;white-space:nowrap}aside label input{margin:0;padding:5px 10px}
   .msg{max-width:90%}
 }

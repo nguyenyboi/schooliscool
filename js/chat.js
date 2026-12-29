@@ -72,6 +72,41 @@ const NOTICE = [
 const QUIPS = ['{who} why are you like this', 'not {who} saying that', '{who} has a point', 'screenshotting this, {who}', 'ok {who}', '{who} explain yourself', 'I was literally about to say that', 'LMAO', 'real', 'this chat is going downhill', '{who} say less', 'who let {who} type'];
 const COMEBACKS = ['I know what I said', 'I stand by it', 'you love it', 'rude', 'thank you, thank you', 'don\'t act surprised', 'someone had to say it', 'I\'m right though', 'noted and ignored', 'and I\'d say it again'];
 
+// How the AI plays the bots: one model, given each bot's personality and a few example chats to copy.
+// You are always "Sam" in the prompt; your real name is swapped in afterwards.
+const PROMPT = `Funny, friendly group chats between school friends. Each message is one short casual sentence that replies to what was just said.
+Maya is a competitive gamer, a bit cocky. Theo is a math and space nerd. Juno is a dreamy artist who loves music. Rex is a class clown, always joking. Sol is a cheerful athlete, always hungry. Pip is curious, asks questions. Sam is a student.
+
+### Chat
+Sam: my brother ate my leftovers
+Sol: NOT the leftovers. what was it?
+Rex: we ride at dawn
+Theo: statistically he will do it again
+
+### Chat
+Maya: I beat my high score today
+Pip: ooh by how much?
+Maya: one point. ONE
+Juno: still counts, I'm proud of you
+
+### Chat
+Sam: I have a math test tomorrow
+Theo: do a few practice problems tonight, you'll be fine
+Sol: and eat a real breakfast first
+Rex: or move to another country
+
+### Chat
+Sam: do you like cats
+Juno: yes, I draw them constantly
+Pip: do you have one?
+Sam: yeah his name is Milo
+Pip: MILO. best name ever
+
+### Chat
+`;
+// Lines the model must not say here; it gets one more try, then that bot stays quiet.
+const NOPE = /\b(sex\w*|porn|nude|naked|kiss\w*|rape|kill\w*|murder|suicid\w*|die|dead|drugs?|weed|drunk|beer|vodka|alcohol|smok\w*|vap(e|ing)|guns?|shoot|bomb|nazi|hitler|fuck\w*|shit\w*|bitch\w*|ass|asshole|damn|hell|slut|whore|retard\w*|fat|ugly|stupid|idiot|dumb)\b|https?:|###|\w+: /i;
+
 const TOPICS = [
   { re: /\b(hi|hey|hello|yo|sup|hiya|howdy|wassup)\b/i, short: true, say: ['Maya: yo {you}', 'Theo: hey {you}!', 'Juno: hiii {you}', 'Rex: look who it is, {you}', 'Sol: hey {you}, good timing', 'Pip: hi {you}! what are you up to?'], then: ['Pip: we were just talking about you. in a good way', 'Rex: act normal everyone', 'Sol: welcome welcome'] },
   { re: /how (are|r) (you|u|y'?all|things)|how'?s it going|what'?s up|\bwyd\b|what are you (all )?doing/i, say: ['Maya: warming up for {game}. you?', 'Theo: good, reading about black holes', 'Juno: drawing on everything within reach', 'Rex: thriving. failing, but thriving', 'Sol: great and also starving', 'Pip: thinking about whether fish get thirsty'], then: ['Pip: how about you?', 'Sol: how\'s your day been?'] },
@@ -124,6 +159,9 @@ export function initChat() {
     if (end) log.scrollTop = log.scrollHeight;
   }
   const showTyping = () => { const n = [...typers]; typing.textContent = !n.length ? '' : n.length === 1 ? `${n[0]} is typing…` : n.length === 2 ? `${n[0]} and ${n[1]} are typing…` : 'Several people are typing…'; };
+  const smart = () => engine.ready && $('smart').checked;
+  let ctl = new AbortController(), convo = [], convoAt = 0;
+  const newTurn = () => { ctl.abort(); ctl = new AbortController(); return ++turn; };
   const hush = () => { typers.clear(); showTyping(); };
   // Each run gets a turn number; a newer turn (you spoke) makes older ones stop mid-conversation.
   // "next" is who talks after this: they often start typing before this message lands, like people do.
@@ -175,8 +213,51 @@ export function initChat() {
     }
     if (await banter(...parse(end), v, t, .4)) idle();
   }
+  // ---- AI mode ----
+  const said = []; // recent AI lines, so nobody repeats anybody
+  async function aiSpeak(who, t) {
+    const signal = ctl.signal, t0 = Date.now();
+    await wait(300 + Math.random() * 700); if (t !== turn) return null;
+    typers.add(who); showTyping();
+    let text = '';
+    for (let i = 0; i < 2 && !text; i++) {
+      const out = (await engine.line(PROMPT + convo.slice(-8).map(l => l + '\n').join('') + who + ':', { signal, temperature: .6 + i * .3 }).catch(() => '')).replace(/^["']|["']$/g, '').trim();
+      if (t !== turn) return null;
+      const low = out.toLowerCase();
+      if (/\w/.test(out) && out.length < 170 && !NOPE.test(out) && !said.includes(low) && !convo.some(l => parse(l)[1].toLowerCase() === low)) { text = out; said.push(low); if (said.length > 80) said.shift(); }
+    }
+    await wait(Math.max(0, 900 + text.length * 22 - (Date.now() - t0))); if (t !== turn) return null;
+    typers.delete(who); showTyping();
+    if (!text) return '';
+    convo.push(`${who}: ${text}`); convoAt = Date.now();
+    post(who, fill(text.replace(/\bSam\b/g, '{you}'), { you: you() }));
+    return text;
+  }
+  // A fixed number of messages, decided up front, then it's over: that's what stops bots going round forever.
+  async function aiChat(count, t, first) {
+    let prev = null; const starter = convo.length && NAMES.includes(parse(convo.at(-1))[0]) ? parse(convo.at(-1))[0] : null;
+    prev = starter;
+    for (let i = 0; i < count; i++) {
+      const heard = parse(convo.at(-1) || ': ')[1], keen = NOTICE.filter(([b, re]) => re.test(heard)).map(n => n[0]);
+      const pool = NAMES.filter(n => n !== prev), who = i === 0 && first ? first : i === 1 && starter ? starter : Math.random() < .5 && keen.some(k => pool.includes(k)) ? pick(keen.filter(k => pool.includes(k))) : pick(pool);
+      const text = await aiSpeak(who, t); if (text === null) return false;
+      if (text) prev = who;
+    }
+    return true;
+  }
+  async function aiConverse(v, t) {
+    if (!deck.length) deck = [...SCENES, ...OPENERS].sort(() => Math.random() - .5);
+    const s = deck.pop(), open = fill(Array.isArray(s) ? `${s[0]}: ${s[1]}` : s.lines[0], v);
+    convo = [];
+    if (!await speak(open, v, t)) return;
+    convo.push(open); convoAt = Date.now();
+    if (await aiChat(3 + (Math.random() * 3 | 0), t)) idle();
+  }
+  const aiAnswer = async (target, t) => { if (await aiChat(target ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5), t, target)) idle(9000, 15000); };
+
   async function converse() {
-    const t = ++turn, v = vars(); hush();
+    const t = newTurn(), v = vars(); hush();
+    if (smart()) return aiConverse(v, t);
     if (pending && !(pending.until > Date.now())) pending = null;
     // Every so often, bring up something you told them earlier.
     if (facts.length && ++scenes % 3 === 0) {
@@ -194,7 +275,7 @@ export function initChat() {
   }
 
   async function answer(msg) {
-    const t = ++turn, v = vars(), ask = pending?.until < Date.now() ? null : pending; pending = null; clearTimeout(timer); hush(); heardYou = Date.now();
+    const t = newTurn(), v = vars(), ask = pending?.until < Date.now() ? null : pending; pending = null; clearTimeout(timer); hush(); heardYou = Date.now();
     if (CRISIS.test(msg)) return (async lines => { if (await sayAll(lines, v, t)) idle(60000, 90000); })(['Juno: hey, pausing everything. we\'re only bots, but what you said matters', 'Sol: please talk to someone you trust right now: a parent, a teacher, a counselor, a friend', 'Theo: in the US or Canada you can call or text 988 any time. elsewhere, findahelpline.com lists numbers near you']);
     const target = NAMES.find(n => new RegExp(`\\b${n}\\b`, 'i').test(msg)), text = clean(msg), words = text.split(' ').length;
     v.msg = msg.trim().replace(/[.!?]+$/, '');
@@ -212,12 +293,19 @@ export function initChat() {
     if (got?.fact && facts.length < 8) facts.push(got.fact);
     const isTopic = p => p.re.test(msg) && (!p.short || words <= 4), greeting = TOPICS.find(p => p.short && isTopic(p));
     if (got?.sad) return talk(got.lines, got.replies, false, true);
+    if (smart() && !ask?.serious && !(got && !got.replies && /^Theo: /.test(got.lines[0]) && isQ)) { // Theo's known facts beat the AI's guesses
+      // A new topic from you starts a clean slate; short replies and ongoing chats with you keep the context.
+      if (Date.now() - convoAt > 120000 || (words > 3 && !convo.some(l => l.startsWith('Sam: ')) && !/\?$/.test(convo.at(-1) || ''))) convo = [];
+      convo.push('Sam: ' + msg.replace(/@(?=\w)/g, '').slice(0, 200)); convoAt = Date.now(); pending = null;
+      return aiAnswer(target, t);
+    }
     // You're answering something a bot just asked. Short echoes only, so {msg} never repeats a whole paragraph.
     // If a longer message clearly says something of its own, react to that instead.
     if (ask && !isQ && !target && !greeting && !text.includes(' or ') && (!got || (words < 4 && !/\byou\b/.test(text))) && !(ask.loose && TOPICS.some(isTopic))) {
       if (/^(no|nah|nope|not really|none|nothing)\b/.test(text)) return talk([fresh(['Pip: ok fair enough', 'Sol: that\'s alright', 'Rex: honest. I like it'])]);
       if (/^(i dont know|not sure|maybe|idk)\b/.test(text)) return talk([fresh(['Theo: that\'s ok, no rush', 'Juno: you can think about it'])]);
       const fits = ask.replies.filter(l => !l.includes('{msg}') || words <= 3);
+      convo = [];
       return talk(fits.length ? fits : [fresh(HEARD)], null, false, ask.serious);
     }
     if (got) return talk(got.lines, got.replies);
@@ -240,10 +328,19 @@ export function initChat() {
 
   $('members').append(...NAMES.map(n => { const b = el('button', { type: 'button' }, n, el('small', { textContent: BOTS[n].bio })); b.onclick = () => { $('chatin').value = `@${n} ` + $('chatin').value.replace(/^@\w+ /, ''); $('chatin').focus(); }; const li = el('li', {}, b); li.style.setProperty('--c', BOTS[n].c); return li; }));
   $('chatform').onsubmit = e => { e.preventDefault(); const m = $('chatin').value.trim(); if (!m) return; $('chatin').value = ''; post(null, m); answer(m); };
-  const sleep = () => { clearTimeout(timer); turn++; hush(); };
+  const sleep = () => { clearTimeout(timer); newTurn(); hush(); };
+  const note = () => { $('smartrow').hidden = !engine.ready; if (engine.ready) $('smartnote').textContent = smart() ? 'One AI plays all six. It can be wrong or weird.' : 'Using scripted bots.'; store.set('smart', $('smart').checked); };
+  $('smart').checked = store.get('smart', true);
+  $('smart').onchange = () => { note(); sleep(); idle(800, 1500); };
+  engine.onReady.push(() => { $('smartrow').hidden = false; note(); if (smart()) engine.line(PROMPT + 'Pip:').catch(() => {}); }); // reads the prompt once so first replies are quick
   document.addEventListener('visibilitychange', () => { if (visible) document.hidden ? sleep() : idle(); });
   return {
-    show() { visible = true; if (!started) { started = true; post('Pip', 'welcome! we\'re all bots here, so say anything'); idle(1200, 1800); } else idle(); },
+    show() {
+      visible = true;
+      // Downloaded on an earlier visit: load it from the device, no network needed.
+      if (!engine.ready) engine.cached().then(ok => { if (ok) { $('smartnote').textContent = 'Waking up the AI…'; engine.load(() => {}, () => {}).catch(() => { $('smartnote').textContent = 'Using scripted bots.'; }); } });
+      if (!started) { started = true; post('Pip', 'welcome! we\'re all bots here, so say anything'); idle(1200, 1800); } else idle();
+    },
     hide() { visible = false; sleep(); },
   };
 }

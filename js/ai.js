@@ -27,7 +27,11 @@ async function download(onProgress) {
 }
 
 export const engine = {
-  ready: false, busy: 0,
+  ready: false, busy: 0, onReady: [],
+  // Already downloaded on an earlier visit?
+  async cached() {
+    try { const c = await caches.open('sic-model-v1'); return (await Promise.all(PARTS.map((_, i) => c.match(file(`model/smollm2-360m.part${i}`))))).every(Boolean); } catch { return false; }
+  },
   load(onProgress, onState) {
     return loading ??= (async () => {
       const model = await download(onProgress);
@@ -36,8 +40,19 @@ export const engine = {
       const w = new Wllama({ default: file('vendor/wllama.wasm') }, { suppressNativeLog: true });
       w.setCompat({ wasm: file('vendor/wllama-compat.wasm') }); // Safari and older browsers
       await w.loadModel([model], { n_ctx: 2048, n_gpu_layers: 0 });
-      wllama = w; this.ready = true;
+      wllama = w; this.ready = true; this.onReady.forEach(f => f());
     })().catch(e => { loading = null; throw e; });
+  },
+  // Continue a piece of text up to the end of the line. Shares the queue with reply().
+  line(prompt, { signal, temperature = .6 } = {}) {
+    this.busy++;
+    const job = queue.then(async () => {
+      if (signal?.aborted) return '';
+      try { return (await wllama.createCompletion({ prompt, max_tokens: 36, temperature, top_p: .9, min_p: .08, repeat_penalty: 1.1, stop: ['\n'], cache_prompt: true, abortSignal: signal })).choices[0].text.trim(); }
+      catch (e) { if (!signal?.aborted) throw e; return ''; }
+    }).finally(() => this.busy--);
+    queue = job.catch(() => {});
+    return job;
   },
   // One reply at a time; callers queue up. Resolves with the text so far if aborted.
   reply(messages, { max = 400, temperature = .5, signal, onText } = {}) {
@@ -68,7 +83,7 @@ export function initAI() {
   };
   const load = async () => {
     if (engine.ready) return;
-    track.hidden = false;
+    track.hidden = false; state.textContent = 'Starting up';
     const say = t => state.textContent = t;
     try {
       await engine.load(p => { track.style.setProperty('--p', p); say(p < 1 ? `Downloading the AI: ${Math.round(p * TOTAL / 1e6)} of ${Math.round(TOTAL / 1e6)} MB` : 'Starting up'); }, say);
