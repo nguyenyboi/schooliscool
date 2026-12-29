@@ -3,13 +3,17 @@
   const KEY = 'sic_prefs', root = document.documentElement;
   const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', doodles: true, motion: true, loading: true, start: 'games', chatter: 'normal' };
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
-  const icon = document.querySelector('link[rel=icon]'), defaultIcon = icon.href, defaultTitle = document.title;
+  let icon = document.querySelector('link[rel=icon]'), defaultIcon = icon.href, defaultTitle = document.title;
   const prefs = window.prefs = { ...DEFAULTS, ...saved };
   const secret = v => Object.defineProperty(prefs, v[0], { value: v[1], enumerable: false });
 
   secret(['apply', () => {
     document.title = prefs.name || defaultTitle;
-    icon.href = prefs.logo || defaultIcon;
+    const want = prefs.logo || defaultIcon;
+    if (icon.getAttribute('href') !== want && icon.href !== want) { // a new element, because some browsers ignore edits to the old one
+      const fresh = document.createElement('link'); fresh.rel = 'icon'; fresh.referrerPolicy = 'no-referrer'; fresh.href = want;
+      icon.replaceWith(fresh); icon = fresh;
+    }
     root.dataset.theme = prefs.theme; root.dataset.motion = prefs.motion ? 'on' : 'off'; root.dataset.doodles = prefs.doodles ? 'on' : 'off';
     root.classList.toggle('noload', !prefs.loading);
     if (prefs.accent) {

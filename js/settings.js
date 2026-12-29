@@ -35,7 +35,7 @@ export function initSettings(root) {
   };
   const name = el('input', { type: 'text', maxLength: 40, placeholder: 'School Is Cool', autocomplete: 'off', oninput: () => save({ name: name.value.trim() }) });
   syncs.push(() => { logo.value = prefs.logo; name.value = prefs.name; note.textContent = ''; });
-  group('Logo and name', row('Logo link', logo, 'Paste an image link (Google Images ones work) or a data: link. It also becomes the browser tab icon.'), note, row('Site name', name, 'Shown at the top and in the browser tab.'));
+  group('Logo and name', row('Logo link', logo, 'Paste an image link (Google Images ones work) or a data: link. It also becomes the little icon on the browser tab.'), note, row('Site name', name, 'Changes the name at the top and on the browser tab.'));
 
   // ---- Look ----
   const color = el('input', { type: 'color', oninput: () => { own.checked = true; save({ accent: color.value }); } });
