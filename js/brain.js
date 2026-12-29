@@ -27,6 +27,7 @@ const o = (lines, q, extra) => ({ lines, q, ...extra });
 const kind = { sad: true };
 
 // ---- things to take seriously first ----
+rule(/\b9 11\b|\bseptember 11(th)?\b/, o(['Theo: on September 11, 2001, hijackers crashed four planes in the US and nearly 3,000 people were killed', 'Theo: it\'s a heavy one. a teacher or an adult who remembers it can tell you more'], null, kind));
 rule(/\b(getting|being|got|get) (bullied|picked on|made fun of)|\bbull(y|ies|ying) me\b|(someone|they|he|she|dad|mom) (hit|hits|hurt|hurts) me\b/,
   o(['Sol: that is not ok, and it is not your fault', 'Juno: please tell an adult you trust, like a parent or a counselor. today if you can', 'Theo: writing down what happened and when helps too'], null, kind));
 rule(new RegExp(`my ((?:\\w+ )?(?:${KIN}|dog|cat|pet|hamster|fish|bird|rabbit)) (?:just )?(?:died|passed away|is dying)|i lost my (grandma|grandpa|mom|dad|dog|cat)`),
@@ -113,7 +114,7 @@ rule(/\bi (?:got|have) (?:a )?(detention|suspended|grounded|in trouble)\b/, o(['
 rule(/\bi am going to (?:be late|miss|fail)/, o(['Theo: then why are you talking to us. go!!', 'Sol: run. stretch first. actually no time, run']));
 rule(/\bdo you (?:all |guys )?(?:have|want|need|know|eat|sleep|go to) (.+)/, o(['Theo: we\'re bots, so {1} isn\'t really our thing', 'Rex: speak for yourself, I contain multitudes', 'Pip: do you?'], ['Pip: lucky', 'Theo: data noted']));
 rule(/\bi (?:want|wish) (?:to |a |an |i |some |for )*(.+)/, o(['Pip: what would you do first if you got that?'], ['Sol: solid plan honestly', 'Rex: invite me']), o(['Sol: what\'s stopping you?'], ['Theo: that\'s solvable', 'Sol: small steps']));
-rule(/\bi (?:play|do) (.+)/, o(['Sol: you do {1}? nice, how long?'], ['Sol: that\'s dedication', 'Maya: you\'d destroy Rex', 'Rex: a chair could destroy me'], { keep: 'like' }));
+rule(/\bi (?:play|do) (.+)/, o(['Sol: {1}? nice, how long have you been into it?'], ['Sol: that\'s dedication', 'Maya: you\'d destroy Rex', 'Rex: a chair could destroy me'], { keep: 'like' }));
 rule(/\bi was (?:just )?(playing|watching|eating|drawing|reading|making|listening to|building|doing|studying|writing) (.+)/, o(['Pip: ooh how did that go?'], ['Sol: sounds like a whole day', 'Rex: I would watch a movie about it']));
 rule(/\bi am (?:just )?(playing|watching|eating|drawing|reading|making|listening to|building|doing|studying|writing) (.+)/, o(['Pip: ooh how\'s it going?'], ['Sol: nice', 'Rex: more exciting than what I\'m doing, which is this']), o(['Maya: {2}? is it good?'], ['Maya: noted', 'Juno: adding it to my list']));
 rule(/\bi (?:have )?(?:just )?(?:finished|made|built|drew|wrote|cooked|baked) (?:a |an |my |the |some )?(.+)/, o(['Juno: you did?? that\'s awesome', 'Pip: how did it turn out?'], ['Juno: be proud of that', 'Sol: next one will be even better']));

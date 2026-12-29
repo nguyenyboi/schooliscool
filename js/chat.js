@@ -1,9 +1,11 @@
 // A chatroom of bots. They run short scenes with each other, ask you things, and answer you.
 // brain.js works out what you said and how to react. If the offline AI is already loaded, it answers factual questions.
-import { $, el, pick, store, calc } from './util.js';
+import { $, el, pick, store } from './util.js';
 import { engine } from './ai.js';
 import { gameNames, bestScores } from './arcade.js';
 import { understand, clean, keyword, RECALL } from './brain.js';
+import { solve, quiz, show } from './math.js';
+import { SCENES2, JOKES, WHAT, GROANS, FACTS, WOW, RATHER, RATHER_AFTER, QUIPS2, COMEBACKS2, UNSURE2, HEARD2, MORE_SAY, TOPICS2, MATH_AFTER } from './lines.js';
 
 const BOTS = {
   Maya: { c: '#ffd95a', bio: 'Plays everything' },
@@ -130,16 +132,23 @@ const UNSURE = {
 };
 const HEARD = ['Pip: ohh ok that makes sense', 'Sol: got it. that\'s actually pretty cool', 'Juno: thanks for explaining, I get it now', 'Rex: I understood most of those words', 'Maya: ok respect'];
 
+// Fold in the lines from lines.js.
+for (const [word, say] of Object.entries(MORE_SAY)) TOPICS.find(p => p.re.test(word)).say.push(...say);
+TOPICS.splice(TOPICS.findIndex(p => p.re.test('depressed')) + 1, 0, ...TOPICS2); // after the "are you ok" topic, which always goes first
+SCENES.push(...SCENES2); QUIPS.push(...QUIPS2); COMEBACKS.push(...COMEBACKS2); HEARD.push(...HEARD2);
+for (const k in UNSURE2) UNSURE[k].push(...UNSURE2[k]);
+const JOKE = /\bjokes?\b|make me laugh|something funny/i, FACT = /\b(?:tell|give|know|got|another|more|random|fun|cool|interesting)\b.*\bfacts?\b/i;
+
 export function initChat() {
   const log = $('chatlog'), typing = $('typing'), nick = $('nick');
   let visible = false, turn = 0, pending = null, timer, deck = [], started = false, heardYou = Date.now();
   const typers = new Set();
   const recent = [], facts = [];
-  let scenes = 0;
+  let scenes = 0, lastMath = null;
   const you = () => nick.value.trim();
   nick.value = store.get('nick', ''); nick.placeholder = 'you'; nick.oninput = () => store.set('nick', nick.value.trim());
   const parse = s => { const i = s.indexOf(': '); return [s.slice(0, i), s.slice(i + 2)]; };
-  const fresh = lines => { const a = lines.filter(l => !recent.includes(l)), l = pick(a.length ? a : lines); recent.push(l); if (recent.length > 60) recent.shift(); return l; };
+  const fresh = lines => { const a = lines.filter(l => !recent.includes(l)), l = pick(a.length ? a : lines); recent.push(l); if (recent.length > 400) recent.shift(); return l; };
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const vars = () => { const g = gameNames(), a = pick(g), b = pick(g.filter(n => n !== a)), top = Object.entries(bestScores()).sort((p, q) => q[1] - p[1])[0]; return { you: you(), game: a, game2: b, time: new Date().toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }), best: top ? `your ${top[1]} in ${top[0]} isn't bad` : 'you haven\'t set a single score yet, get on it' }; };
   // With no name set, {you} is dropped along with its comma.
@@ -184,6 +193,11 @@ export function initChat() {
     const quiet = (Date.now() - heardYou) / 60000, slow = (quiet > 15 ? 8 : quiet > 5 ? 3 : 1) * (prefs.chatter === 'quiet' ? 5 : 1); // they wind down if you've wandered off
     timer = setTimeout(converse, (min + Math.random() * (max - min)) * slow);
   };
+
+  const notFrom = (lines, ...who) => lines.filter(l => !who.includes(parse(l)[0]));
+  const joke = () => { const [setup, punch] = fresh(JOKES); return [`Rex: ${setup}`, fresh(notFrom(WHAT, 'Rex')), `Rex: ${punch}`, fresh(notFrom(GROANS, 'Rex'))]; };
+  const factoid = (who = 'Theo') => [`${who}: ${fresh(FACTS)}`, fresh(notFrom(WOW, who))];
+  const rather = () => { const who = pick(['Pip', 'Rex', 'Juno']), q = fresh(RATHER), [a, b] = q.split(' or '), [x, y] = NAMES.filter(n => n !== who).sort(() => Math.random() - .5); return { lines: [`${who}: would you rather ${q}`, `${x}: ${a}`, `${y}: ${b}`], ask: [`${who}: what about you {you}?`, ...[fresh(RATHER_AFTER)]] }; };
 
   // One bot reacts to another bot's message, and that bot may answer back once. It always ends there,
   // and reactions never trigger reactions of their own, so bots can't set each other off forever.
@@ -244,9 +258,13 @@ export function initChat() {
     }
     return true;
   }
+  // Everything gets used once before anything comes round again. Functions make a joke, fact or question on the spot.
+  function next() {
+    if (!deck.length) deck = [...SCENES, ...OPENERS, ...Array(24).fill(() => ({ lines: joke() })), ...Array(24).fill(() => ({ lines: factoid() })), ...Array(16).fill(rather)].sort(() => Math.random() - .5);
+    const s = deck.pop(); return typeof s === 'function' ? s() : s;
+  }
   async function aiConverse(v, t) {
-    if (!deck.length) deck = [...SCENES, ...OPENERS].sort(() => Math.random() - .5);
-    const s = deck.pop(), open = fill(Array.isArray(s) ? `${s[0]}: ${s[1]}` : s.lines[0], v);
+    const s = next(), open = fill(Array.isArray(s) ? `${s[0]}: ${s[1]}` : s.lines[0], v);
     convo = [];
     if (!await speak(open, v, t)) return;
     if (await aiChat(3 + (Math.random() * 3 | 0), t)) idle();
@@ -263,7 +281,7 @@ export function initChat() {
 
   async function converse() {
     const t = newTurn(), v = vars(); hush();
-    if (smart()) return aiConverse(v, t);
+    if (smart() && Math.random() < .4) return aiConverse(v, t); // the rest of the time they use their own lines
     if (pending && !(pending.until > Date.now())) pending = null;
     // Every so often, bring up something you told them earlier.
     if (facts.length && ++scenes % 3 === 0) {
@@ -271,9 +289,7 @@ export function initChat() {
       if (await speak(open, v, t)) { pending = { replies: [reply], until: Date.now() + 60000 }; idle(9000, 14000); }
       return;
     }
-    // Everything gets used once before anything comes round again.
-    if (!deck.length) deck = [...SCENES, ...OPENERS].sort(() => Math.random() - .5);
-    const s = deck.pop();
+    const s = next();
     if (Array.isArray(s)) return chatter(s, v, t);
     if (!await sayAll(s.lines, v, t)) return;
     if (s.ask && Math.random() < .75) { if (!await speak(s.ask[0], v, t)) return; pending = { replies: s.ask.slice(1), until: Date.now() + 45000 }; idle(8000, 13000); }
@@ -296,13 +312,32 @@ export function initChat() {
       else if (!serious && !await banter(...parse(fill(lines.at(-1), v)), v, t, .45)) return;
       serious ? idle(18000, 26000) : replies ? idle(9000, 14000) : idle(3500, 7500);
     };
-    const sum = msg.match(/(?:sqrt|√|\(|-?\d)[\d\s.+\-−*×x÷/%^()√]*[+\-−*×x÷/%^√][\d\s.+\-−*×x÷/%^()]*\d\)?|sqrt\s*\(?\d+\.?\d*\)?/i);
-    if (sum && !/%\s*of/i.test(msg)) try { return await talk([`Theo: ${sum[0].trim()} = ${calc(sum[0].replace(/x/gi, '*'))}`]); } catch {}
+    // ---- math, worked out in code (math.js), never by the AI ----
+    const mathy = lastMath && Date.now() - lastMath.at < 180000 ? lastMath : null, by = target || 'Theo';
+    const sayMath = async lines => { if (await sayAll(lines, v, t)) idle(12000, 18000); };
+    if (ask?.quiz) {
+      const n = msg.replace(/(\d),(?=\d{3})/g, '$1').match(/^\D*(-?\d+(?:\.\d+)?)\D*$/);
+      if (n || /\b(idk|dont know|don't know|give up|no idea|tell me|skip)\b/i.test(msg)) {
+        const right = n && +n[1] === ask.quiz.value; lastMath = { ...ask.quiz, at: Date.now() };
+        return sayMath(right ? [`Theo: ${pick(['correct', 'yep, that\'s it', 'exactly right', 'got it'])}. ${ask.quiz.q} = ${show(ask.quiz.value)}`, fresh(['Sol: LETS GO', 'Maya: ok that was quick', 'Pip: you\'re so good at this', 'Rex: I got 4 again', 'Juno: gold star'])]
+          : [`Theo: ${n ? 'not quite, it\'s' : 'no worries, it\'s'} ${show(ask.quiz.value)}. ${ask.quiz.q} = ${show(ask.quiz.value)}`, fresh(['Sol: next one is yours', 'Maya: rematch. say "quiz me"', 'Rex: I would have said Tuesday'])]);
+      }
+    }
+    if (/\b(quiz|test) me\b|\bgive me (a|another|some) (math|problem|question)|^another( one)?[.!?]*$/i.test(msg) && (mathy?.q || !/^another/i.test(msg))) {
+      const [q, value] = quiz(), r = solve(q); if (!await sayAll([`Theo: ok, ${/^another/i.test(msg) ? 'next one' : 'here\'s one'}. ${q}?`], v, t)) return;
+      pending = { quiz: { q, value, how: r?.how }, replies: [], until: Date.now() + 180000 }; return idle(45000, 60000);
+    }
+    if (mathy && /^(how|why|explain|show|wait how|but how|how come)\b[^?]*(\b(it|that|this|work|steps?|get|got|you)\b.*)?\?*$/i.test(msg.trim()) && words <= 7 && !/\b(how are|how old|how is|why are)\b/i.test(msg)) return sayMath([`${by}: ${mathy.how || 'that one\'s just a fact you memorize'}`]);
+    if (/\b(can|do|could) (you|u|anyone|y'?all)( guys)? (do|know|like|help( me)?( with)?|good at) (my )?math\b|\bhelp( me)? with (my )?math\b|\bmath help\b/i.test(msg)) return sayMath(['Theo: yes. just ask, like "what\'s 20% of 50", "solve 2x + 5 = 15" or "average of 4, 8 and 9"', 'Theo: say "how" after and I\'ll show the steps. or "quiz me"']);
+    const math = !(ask && /^\d+\s*\/\s*(5|10|100)\W*$/.test(msg)) && solve(msg, mathy?.value ?? null); // "7/10" after a question is a rating
+    if (math) { lastMath = { ...math, at: Date.now() }; return sayMath([`${by}: ${math.text}`, ...(Math.random() < .5 ? [fresh(notFrom(MATH_AFTER, by))] : [])]); }
 
     const got = understand(msg, { names: NAMES, target }), isQ = /\?\s*$|^(who|what|why|how|when|where|which|is|are|do|does|did|can|could|should|would|will)\b/.test(text);
     if (got?.fact && facts.length < 8) facts.push(got.fact);
     const isTopic = p => p.re.test(msg) && (!p.short || words <= 4), greeting = TOPICS.find(p => p.short && isTopic(p));
     if (got?.sad) return talk(got.lines, got.replies, false, true);
+    if (JOKE.test(msg) && !/\b(not|bad|your) (a )?jokes?\b/i.test(msg)) return talk(joke());
+    if (FACT.test(msg)) return talk(factoid(target));
     // You're answering something a bot just asked. Short echoes only, so {msg} never repeats a whole paragraph.
     // If a longer message clearly says something of its own, react to that instead.
     if (ask && !isQ && !target && !greeting && !text.includes(' or ') && (!got || (words < 4 && !/\byou\b/.test(text))) && !(ask.loose && TOPICS.some(isTopic))) {
@@ -315,13 +350,13 @@ export function initChat() {
     }
     if (got) return talk(got.lines, got.replies);
 
-    if (smart() && !greeting && await aiAnswer(target, t)) return;
-    if (t !== turn) return;
     const about = greeting || TOPICS.find(isTopic), own = l => parse(l)[0] === target;
     if (about && (greeting || !isQ || /\b(you|your|we|i)\b/.test(text)) && (!target || about.say.some(own))) { // a keyword isn't enough to answer a factual question
       const first = fresh(target ? about.say.filter(own) : about.say), next = (about.then || []).filter(l => parse(l)[0] !== parse(first)[0]);
       return talk(next.length && Math.random() < .6 ? [first, fresh(next)] : [first], parse(first)[1].endsWith('?') ? HEARD.filter(l => parse(l)[0] !== parse(first)[0]).slice(0, 1) : null, true);
     }
+    if (smart() && await aiAnswer(target, t)) return;
+    if (t !== turn) return;
     const key = keyword(text), line = fresh(UNSURE[isQ ? 'ask' : key ? 'key' : 'bare']).replace('{key}', key);
     return talk([target ? `${target}: ${parse(line)[1]}` : line], HEARD.filter(l => parse(l)[0] !== parse(line)[0]).sort(() => Math.random() - .5).slice(0, 1), true);
   }
@@ -329,7 +364,7 @@ export function initChat() {
   $('members').append(...NAMES.map(n => { const b = el('button', { type: 'button' }, n, el('small', { textContent: BOTS[n].bio })); b.onclick = () => { $('chatin').value = `@${n} ` + $('chatin').value.replace(/^@\w+ /, ''); $('chatin').focus(); }; const li = el('li', {}, b); li.style.setProperty('--c', BOTS[n].c); return li; }));
   $('chatform').onsubmit = e => { e.preventDefault(); const m = $('chatin').value.trim(); if (!m) return; $('chatin').value = ''; post(null, m); answer(m); };
   const sleep = () => { clearTimeout(timer); newTurn(); hush(); };
-  const note = () => { $('smartrow').hidden = !engine.ready; if (engine.ready) $('smartnote').textContent = smart() ? 'One AI plays all six. It can be wrong or weird.' : $('smart').checked ? 'Waking up the AI…' : 'Using scripted bots.'; store.set('smart', $('smart').checked); };
+  const note = () => { $('smartrow').hidden = !engine.ready; if (engine.ready) $('smartnote').textContent = smart() ? 'The AI joins in with their own lines. It can be wrong or weird.' : $('smart').checked ? 'Waking up the AI…' : 'Using scripted bots.'; store.set('smart', $('smart').checked); };
   $('smart').checked = store.get('smart', true);
   $('smart').onchange = () => { note(); warmUp(); sleep(); idle(800, 1500); };
   engine.onReady.push(() => { $('smartrow').hidden = false; note(); warmUp(); });
