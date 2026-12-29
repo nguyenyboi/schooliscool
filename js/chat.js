@@ -180,8 +180,8 @@ export function initChat() {
   }
   const sayAll = async (lines, v, t) => { for (const [i, l] of lines.entries()) if (!await speak(l, v, t, lines[i + 1] && parse(lines[i + 1])[0])) return false; return true; };
   const idle = (min = 2500, max = 6500) => {
-    clearTimeout(timer); if (!visible || document.hidden) return;
-    const quiet = (Date.now() - heardYou) / 60000, slow = quiet > 15 ? 8 : quiet > 5 ? 3 : 1; // they wind down if you've wandered off
+    clearTimeout(timer); if (!visible || document.hidden || prefs.chatter === 'off') return;
+    const quiet = (Date.now() - heardYou) / 60000, slow = (quiet > 15 ? 8 : quiet > 5 ? 3 : 1) * (prefs.chatter === 'quiet' ? 5 : 1); // they wind down if you've wandered off
     timer = setTimeout(converse, (min + Math.random() * (max - min)) * slow);
   };
 

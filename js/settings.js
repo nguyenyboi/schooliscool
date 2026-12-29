@@ -1,0 +1,65 @@
+import { $, el } from './util.js';
+
+export function initSettings(root) {
+  const group = (title, ...rows) => root.append(el('section', { className: 'tool' }, el('h2', { textContent: title }), ...rows));
+  const row = (label, input, hint) => el('label', { className: 'setting' }, el('span', { textContent: label }), input, ...(hint ? [el('small', { className: 'muted', textContent: hint })] : []));
+  const syncs = [], said = el('p', { className: 'muted' }); said.setAttribute('role', 'status');
+  const save = change => { said.textContent = prefs.save(change) ? 'Saved.' : "Changed for now, but your browser couldn't save it."; };
+  const select = (key, options) => { const s = el('select', { onchange: () => save({ [key]: s.value }) }, ...Object.entries(options).map(([v, t]) => new Option(t, v))); syncs.push(() => s.value = prefs[key]); return s; };
+  const toggle = (key, label, hint) => { const c = el('input', { type: 'checkbox', onchange: () => save({ [key]: c.checked }) }); syncs.push(() => c.checked = prefs[key]); return el('label', { className: 'switch' }, c, el('span', {}, label, ...(hint ? [el('small', { className: 'muted', textContent: hint })] : []))); };
+
+  // ---- Logo and name ----
+  const logo = el('input', { type: 'text', placeholder: 'Leave blank for the default', autocomplete: 'off', spellcheck: false }), note = el('p', { className: 'muted' });
+  note.setAttribute('role', 'status');
+  let attempt = 0;
+  logo.oninput = () => {
+    const link = logo.value.trim(), mine = ++attempt;
+    if (!link) { save({ logo: '' }); note.textContent = 'Using the default logo.'; return; }
+    if (!/^(https:\/\/|data:)/i.test(link)) { note.textContent = 'The link has to start with https:// or data:'; return; }
+    if (link.length > 2e6) { note.textContent = 'That picture is too big. Try a smaller one.'; return; }
+    note.textContent = 'Checking the picture…';
+    const im = new Image();
+    im.onload = () => { if (mine !== attempt) return; save({ logo: link }); note.textContent = 'Logo changed.'; };
+    im.onerror = () => { if (mine === attempt) note.textContent = "That link didn't load as a picture. Make sure it points straight to an image."; };
+    im.src = link;
+  };
+  const name = el('input', { type: 'text', maxLength: 40, placeholder: 'School Is Cool', autocomplete: 'off', oninput: () => save({ name: name.value.trim() }) });
+  syncs.push(() => { logo.value = prefs.logo; name.value = prefs.name; note.textContent = ''; });
+  group('Logo and name', row('Logo link', logo, 'Paste an image link or a data: link. It also becomes the browser tab icon.'), note, row('Site name', name, 'Shown at the top and in the browser tab.'));
+
+  // ---- Look ----
+  const color = el('input', { type: 'color', oninput: () => { own.checked = true; save({ accent: color.value }); } });
+  color.setAttribute('aria-label', 'Your color');
+  const own = el('input', { type: 'checkbox', onchange: () => save({ accent: own.checked ? color.value : '' }) });
+  syncs.push(() => { own.checked = !!prefs.accent; color.value = prefs.accent || '#ffd95a'; });
+  group('Look', row('Theme', select('theme', { chalk: 'Chalkboard green', midnight: 'Midnight blue', plum: 'Plum', black: 'Black' })),
+    el('div', { className: 'row' }, el('label', { className: 'switch' }, own, el('span', { textContent: 'Use one color for every tab' })), color),
+    toggle('doodles', 'Moving background'), toggle('motion', 'Smooth animations', 'Turning these off helps on slow computers.'));
+
+  // ---- Opening ----
+  group('When the site opens', toggle('loading', 'Show the loading screen'), row('Start on', select('start', { games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat' })));
+
+  // ---- Chat ----
+  group('Chat', row('Bots talking on their own', select('chatter', { normal: 'A lot', quiet: 'Now and then', off: 'Only when I talk' })));
+
+  // ---- Data ----
+  const twice = (label, sure, run) => { // needs a second tap
+    let armed; const b = el('button', { type: 'button', className: 'btn', textContent: label });
+    const calm = () => { clearTimeout(armed); armed = null; b.textContent = label; };
+    b.onclick = () => { if (armed) { calm(); run(); } else { b.textContent = sure; armed = setTimeout(calm, 4000); } };
+    return b;
+  };
+  group('Reset', el('p', { className: 'muted', textContent: 'Everything is saved in this browser only.' }),
+    twice('Reset settings', 'Tap again to reset settings', () => { prefs.reset(); sync(); said.textContent = 'Settings are back to default.'; }),
+    twice('Delete scores, favorites and notes', 'Tap again to delete them', () => {
+      try { Object.keys(localStorage).filter(k => k.startsWith('sic_') && k !== 'sic_prefs').forEach(k => localStorage.removeItem(k)); } catch {}
+      location.reload();
+    }),
+    twice('Delete the downloaded AI (271 MB)', 'Tap again to delete the AI', async () => {
+      const had = await globalThis.caches?.delete('sic-model-v1').catch(() => false);
+      said.textContent = had ? 'AI deleted. It downloads again next time you open the AI tab.' : "The AI isn't saved on this device.";
+    }), said);
+
+  const sync = () => syncs.forEach(f => f());
+  sync();
+}

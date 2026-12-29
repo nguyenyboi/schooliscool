@@ -38,7 +38,7 @@ export function startBackground(cv) {
   };
   const loop = now => {
     requestAnimationFrame(loop);
-    if (background.paused || calm.matches || now - last < 32) return;
+    if (background.paused || !prefs.doodles || calm.matches || now - last < 32) return;
     draw(Math.min(.1, (now - last) / 1000)); last = now;
   };
   addEventListener('resize', size);

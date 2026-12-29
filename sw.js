@@ -1,7 +1,7 @@
 // Network first, falling back to the cache, so the site updates normally and still opens offline.
 // Model parts are skipped here: js/ai.js caches those itself.
-const CACHE = 'sic-site-v5';
-const CORE = ['./', 'css/style.css', 'js/main.js', 'js/util.js', 'js/background.js', 'js/games.js', 'js/arcade.js', 'js/tools.js', 'js/proxies.js', 'js/links.js', 'js/ai.js', 'js/chat.js', 'js/brain.js', 'vendor/wllama.js', 'fonts/figtree.woff2', 'fonts/cabin-sketch.woff2', 'img/nebula.jpg'];
+const CACHE = 'sic-site-v6';
+const CORE = ['./', 'css/style.css', 'js/main.js', 'js/prefs.js', 'js/settings.js', 'js/util.js', 'js/background.js', 'js/games.js', 'js/arcade.js', 'js/tools.js', 'js/proxies.js', 'js/links.js', 'js/ai.js', 'js/chat.js', 'js/brain.js', 'vendor/wllama.js', 'fonts/figtree.woff2', 'fonts/cabin-sketch.woff2', 'img/nebula.jpg'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

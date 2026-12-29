@@ -5,6 +5,7 @@ import { initTools } from './tools.js';
 import { initProxies } from './proxies.js';
 import { initAI } from './ai.js';
 import { initChat } from './chat.js';
+import { initSettings } from './settings.js';
 
 // ---- Loading screen: exactly 10 seconds, in random bursts and crawls ----
 const LOAD_MS = 10000;
@@ -34,7 +35,7 @@ function loader() {
 }
 
 // ---- Tabs ----
-const names = ['games', 'tools', 'proxies', 'ai', 'chat'], hooks = {};
+const names = ['games', 'tools', 'proxies', 'ai', 'chat', 'settings'], hooks = {};
 let current = 'games', settle = null;
 const fromHash = () => location.hash.replace(/^#\/?/, '');
 const movePill = () => { const b = $('t-' + current); $('pill').style.width = b.offsetWidth + 'px'; $('pill').style.transform = `translateX(${b.offsetLeft}px)`; };
@@ -51,7 +52,7 @@ function show(name, focus) {
   settle?.(); // end a transition that is still in progress
   const from = $(prev), to = $(name), dir = Math.sign(names.indexOf(name) - names.indexOf(prev));
   to.hidden = false; hooks[name]?.show?.();
-  if (calm.matches) { from.hidden = true; scrollTo(0, 0); return; }
+  if (calm.matches || !prefs.motion) { from.hidden = true; scrollTo(0, 0); return; }
   // Pin the outgoing panel where it is on screen so scrolling to the top doesn't jerk it.
   const y = scrollY; scrollTo(0, 0);
   from.style.cssText = `pointer-events:none;height:${innerHeight}px;overflow:hidden`;
@@ -73,9 +74,10 @@ names.forEach((n, i) => {
 addEventListener('popstate', () => show(fromHash() || 'games'));
 addEventListener('resize', movePill); document.fonts?.ready.then(movePill);
 
-startBackground($('bg')); loader();
+prefs.apply();
+startBackground($('bg')); prefs.loading ? loader() : $('loader').remove();
 hooks.games = initGames(playing => background.paused = playing);
 initTools($('tools')); initProxies();
-hooks.ai = initAI(); hooks.chat = initChat();
-show(fromHash() || 'games');
+hooks.ai = initAI(); hooks.chat = initChat(); initSettings($('settings'));
+show(fromHash() || prefs.start);
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

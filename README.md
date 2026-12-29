@@ -1,6 +1,6 @@
 # School Is Cool
 
-A static site: 150 games, 10 tools, a proxy launcher, an offline AI and a bot chatroom. No build step.
+A static site: 150 games, 10 tools, a proxy launcher, an offline AI, a bot chatroom and settings. No build step.
 
 Live at https://thathackerroblox.github.io/schooliscool/ once GitHub Pages is on.
 
@@ -18,6 +18,7 @@ Then open http://localhost:8000. Opening `index.html` directly from disk won't w
 | `js/games.js`, `js/arcade.js` | The games (from neon-arcade), and the browser and player around them |
 | `js/chat.js`, `js/brain.js` | The bots and their scenes, and how they understand and answer you |
 | `js/ai.js` | Loads and runs the AI |
+| `js/prefs.js`, `js/settings.js` | Saved settings, and the Settings tab |
 | `model/` | SmolLM2-360M-Instruct (Q4_K_M GGUF), split into 45 MB parts for GitHub |
 | `vendor/` | wllama 4.1.0, which runs llama.cpp in the browser |
 | `img/covers/` | One cover per game, numbered by position in `games.js`. Add one when you add a game. |

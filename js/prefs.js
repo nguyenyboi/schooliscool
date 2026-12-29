@@ -1,0 +1,32 @@
+// Your settings. A plain script in <head> so the name, icon and colors are right before anything is drawn.
+(() => {
+  const KEY = 'sic_prefs', root = document.documentElement;
+  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', doodles: true, motion: true, loading: true, start: 'games', chatter: 'normal' };
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  const icon = document.querySelector('link[rel=icon]'), defaultIcon = icon.href, defaultTitle = document.title;
+  const prefs = window.prefs = { ...DEFAULTS, ...saved };
+  const secret = v => Object.defineProperty(prefs, v[0], { value: v[1], enumerable: false });
+
+  secret(['apply', () => {
+    document.title = prefs.name || defaultTitle;
+    icon.href = prefs.logo || defaultIcon;
+    root.dataset.theme = prefs.theme; root.dataset.motion = prefs.motion ? 'on' : 'off'; root.dataset.doodles = prefs.doodles ? 'on' : 'off';
+    root.classList.toggle('noload', !prefs.loading);
+    if (prefs.accent) {
+      const [r, g, b] = [1, 3, 5].map(i => parseInt(prefs.accent.slice(i, i + 2), 16));
+      root.style.setProperty('--custom', prefs.accent);
+      root.style.setProperty('--on', r * .299 + g * .587 + b * .114 > 130 ? '#10211c' : '#ffffff'); // readable text on any color
+    } else { root.style.removeProperty('--custom'); root.style.removeProperty('--on'); }
+    root.classList.toggle('custom', !!prefs.accent);
+    document.querySelectorAll('.logo').forEach(e => {
+      const [first, ...rest] = (prefs.name || 'School Is Cool').split(' '), span = document.createElement('span');
+      span.textContent = rest.join(' '); e.replaceChildren();
+      if (prefs.logo) { const im = new Image(); im.alt = ''; im.onerror = () => im.remove(); im.src = prefs.logo; e.append(im); }
+      e.append(first + ' ', span);
+    });
+  }]);
+  // Returns false if the browser wouldn't save it (storage full or blocked).
+  secret(['save', change => { Object.assign(prefs, change); prefs.apply(); try { localStorage.setItem(KEY, JSON.stringify(prefs)); return true; } catch { return false; } }]);
+  secret(['reset', () => prefs.save(DEFAULTS)]);
+  prefs.apply();
+})();
