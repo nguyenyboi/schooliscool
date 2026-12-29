@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>School Is Cool</title>
+<meta name="description" content="150 games, handy tools, a proxy launcher, an offline AI and a bot chatroom.">
+<meta name="theme-color" content="#10211c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23173029'/><path d='M22 10c-2-3-11-3-11 1.5s11 3 11 7.5-9 5-12 1.5' fill='none' stroke='%23ffd95a' stroke-width='3.5' stroke-linecap='round'/></svg>">
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-tab="games">
+<canvas id="bg" aria-hidden="true"></canvas>
+
+<div id="loader">
+  <p class="logo">School <span>Is Cool</span></p>
+  <div class="track" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <p class="status"><b id="pct">0%</b> <span id="tip">Sharpening the chalk</span></p>
+  <button id="skip" class="btn">Skip</button>
+</div>
+
+<header>
+  <h1 class="logo">School <span>Is Cool</span></h1>
+  <nav role="tablist" aria-label="Sections">
+    <i id="pill" aria-hidden="true"></i>
+    <button role="tab" id="t-games" aria-controls="games">Games</button>
+    <button role="tab" id="t-tools" aria-controls="tools">Tools</button>
+    <button role="tab" id="t-proxies" aria-controls="proxies">Proxies</button>
+    <button role="tab" id="t-ai" aria-controls="ai">AI</button>
+    <button role="tab" id="t-chat" aria-controls="chat">Chat</button>
+  </nav>
+</header>
+
+<main>
+  <section id="games" role="tabpanel" aria-labelledby="t-games">
+    <div id="browse">
+      <div class="bar">
+        <input type="search" id="q" placeholder="Search games" aria-label="Search games">
+        <select id="sort" aria-label="Sort games">
+          <option value="default">Default order</option>
+          <option value="az">A to Z</option>
+          <option value="best">Best score</option>
+          <option value="recent">Recently played</option>
+        </select>
+        <button id="favs" class="btn" aria-pressed="false">Favorites</button>
+        <button id="surprise" class="btn main">Surprise me</button>
+      </div>
+      <p id="count" class="muted" role="status"></p>
+      <div id="list"></div>
+    </div>
+    <div id="play" hidden>
+      <div class="bar">
+        <button id="back" class="btn">All games</button>
+        <button id="again" class="btn">Restart</button>
+        <button id="pause" class="btn">Pause</button>
+        <button id="full" class="btn">Fullscreen</button>
+      </div>
+      <h2 id="name"></h2>
+      <p id="info"></p>
+      <div id="stage"><canvas id="cv" width="400" height="500"></canvas></div>
+      <p id="how" class="muted"></p>
+    </div>
+  </section>
+
+  <section id="tools" role="tabpanel" aria-labelledby="t-tools" hidden></section>
+
+  <section id="proxies" role="tabpanel" aria-labelledby="t-proxies" hidden>
+    <div class="bar">
+      <select id="plink" aria-label="Choose a proxy"><option value="">Choose a proxy</option></select>
+      <button id="plaunch" class="btn main">Launch</button>
+      <button id="pfull" class="btn" disabled>Fullscreen</button>
+      <button id="ptab" class="btn" disabled>Open in new tab</button>
+    </div>
+    <p id="pmsg" class="muted" role="status"></p>
+    <div id="pwrap">
+      <iframe id="pframe" title="Proxy" allow="fullscreen; autoplay; clipboard-write; gamepad" allowfullscreen referrerpolicy="no-referrer"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-modals allow-orientation-lock"></iframe>
+      <p id="pempty">Pick a proxy above and press Launch.</p>
+      <button id="pexit" class="btn" hidden>Exit fullscreen</button>
+    </div>
+    <p class="muted">These sites are run by other people, who can see what you type on them. Don't enter passwords there.</p>
+  </section>
+
+  <section id="ai" class="talk" role="tabpanel" aria-labelledby="t-ai" hidden>
+    <div class="room">
+      <div class="roomhead">
+        <div><h2>Offline AI</h2><p id="aistate" class="muted" role="status">Not loaded</p></div>
+        <button id="ainew" class="btn">New chat</button>
+      </div>
+      <div class="track" id="aitrack" hidden><i></i></div>
+      <div id="ailog" class="log" aria-live="polite"></div>
+      <form id="aiform" class="compose">
+        <textarea id="aiin" rows="1" placeholder="Ask anything" aria-label="Message the AI"></textarea>
+        <button class="btn main" id="aisend">Send</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="chat" class="talk" role="tabpanel" aria-labelledby="t-chat" hidden>
+    <aside><h2>In the room</h2><ul id="members"></ul><label>Your name <input id="nick" maxlength="16" autocomplete="off"></label></aside>
+    <div class="room">
+      <div id="chatlog" class="log" aria-live="polite"></div>
+      <p id="typing" class="muted"></p>
+      <form id="chatform" class="compose">
+        <input id="chatin" maxlength="300" autocomplete="off" placeholder="Say something, or @ a bot" aria-label="Chat message">
+        <button class="btn main">Send</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="muted">Game icons: Twemoji, CC BY 4.0. AI: SmolLM2, Apache 2.0, running on llama.cpp.</footer>
+<script defer src="js/games.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

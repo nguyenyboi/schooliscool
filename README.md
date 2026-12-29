@@ -1,0 +1,27 @@
+# School Is Cool
+
+A static site: 150 games, 10 tools, a proxy launcher, an offline AI and a bot chatroom. No build step.
+
+Live at https://thathackerroblox.github.io/schooliscool/ once GitHub Pages is on.
+
+## Run locally
+
+    python3 -m http.server
+
+Then open http://localhost:8000. Opening `index.html` directly from disk won't work, because browsers block modules there.
+
+## Where things are
+
+| Path | What it does |
+| --- | --- |
+| `js/links.js` | Proxy links, by group. Edit this to add or remove some. |
+| `js/games.js`, `js/arcade.js` | The games (from neon-arcade), and the browser and player around them |
+| `js/chat.js` | Bots, their scenes and their replies |
+| `js/ai.js` | Loads and runs the AI |
+| `model/` | SmolLM2-360M-Instruct (Q4_K_M GGUF), split into 45 MB parts for GitHub |
+| `vendor/` | wllama 4.1.0, which runs llama.cpp in the browser |
+| `img/covers/` | One cover per game, numbered by position in `games.js`. Add one when you add a game. |
+
+## Licenses
+
+SmolLM2: Apache 2.0. wllama: MIT. Figtree and Cabin Sketch: OFL. Game icons: Twemoji, CC BY 4.0.
