@@ -1,6 +1,8 @@
-import { $, el } from './util.js';
+import { $, el, calm } from './util.js';
 
 export const THEMES = { chalk: 'Chalkboard green', midnight: 'Midnight blue', plum: 'Plum', black: 'Black', ocean: 'Deep ocean', ember: 'Ember', arcade: 'Arcade night', coffee: 'Coffee', slate: 'Slate' };
+
+export const BACKGROUNDS = { doodles: 'Chalk doodles', warp: 'Star warp', links: 'Connected dots', aurora: 'Northern lights', code: 'Falling code', retro: 'Retro grid', planets: 'Solar system', fireworks: 'Fireworks', fireflies: 'Fireflies', bubbles: 'Bubbles', waves: 'Waves', snow: 'Snow', rain: 'Rain', mix: 'Mix (changes every 45 seconds)', none: 'Plain' };
 
 export function initSettings(root) {
   const group = (title, ...rows) => root.append(el('section', { className: 'tool' }, el('h2', { textContent: title }), ...rows));
@@ -44,9 +46,11 @@ export function initSettings(root) {
   color.setAttribute('aria-label', 'Your color');
   const own = el('input', { type: 'checkbox', onchange: () => save({ accent: own.checked ? color.value : '' }) });
   syncs.push(() => { own.checked = !!prefs.accent; color.value = prefs.accent || '#ffd95a'; });
+  const background = select('bg', calm.matches ? { '': 'Chalk doodles (still)', ...BACKGROUNDS } : BACKGROUNDS);
+  if (!calm.matches) syncs.push(() => background.value = prefs.bg || 'doodles');
   group('Look', row('Theme', select('theme', THEMES)),
     el('div', { className: 'row' }, el('label', { className: 'switch' }, own, el('span', { textContent: 'Use one color for every tab' })), color),
-    toggle('doodles', 'Moving background'), toggle('motion', 'Smooth animations', 'Turning these off helps on slow computers.'));
+    row('Background', background, calm.matches ? 'Your device asks for less motion, so it stays still until you pick one.' : ''), toggle('motion', 'Smooth animations', 'Turning these off helps on slow computers.'));
 
   // ---- Opening ----
   group('When the site opens', toggle('loading', 'Show the loading screen'), row('Start on', select('start', { games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat' })));

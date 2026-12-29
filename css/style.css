@@ -13,7 +13,7 @@
 [data-theme=arcade]{--board:#120b2e;--panel:#1d1444;--deep:#0b0620;--line:#46348c;--dim:#b3a8dc;--raise:#2d2063;--glow:#a0127a88}
 [data-theme=coffee]{--board:#211914;--panel:#30251d;--deep:#15100c;--line:#594738;--dim:#c5b3a3;--raise:#433529;--glow:#6b4a1f88}
 [data-theme=slate]{--board:#1b2027;--panel:#272e38;--deep:#12161b;--line:#48535f;--dim:#b0bac5;--raise:#36404c;--glow:#3b506b88}
-[data-doodles=off] #bg,.noload #loader{display:none}
+.noload #loader{display:none}
 [data-motion=off] *,[data-motion=off] ::before{transition-duration:.01ms!important;animation-duration:.01ms!important}
 *{box-sizing:border-box}
 [hidden]{display:none!important}

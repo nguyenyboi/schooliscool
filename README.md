@@ -20,6 +20,7 @@ Then open http://localhost:8000. Opening `index.html` directly from disk won't w
 | `js/level.js` | Levels, daily challenges, streaks and achievements |
 | `js/tools2.js` | Graphing, flashcards, to-do list, focus timer and more tools |
 | `manifest.webmanifest` | Lets people install the site as an app |
+| `js/background.js` | The 13 animated backgrounds |
 | `js/lines.js` | 1,100+ extra lines for the bots, in plain text so more are easy to add |
 | `js/math.js` | Works out math asked in normal words, with steps, without the AI |
 | `js/chat.js`, `js/brain.js` | The bots and their scenes, and how they understand and answer you |

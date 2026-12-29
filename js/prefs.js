@@ -1,8 +1,10 @@
 // Your settings. A plain script in <head> so the name, icon and colors are right before anything is drawn.
 (() => {
   const KEY = 'sic_prefs', root = document.documentElement;
-  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', doodles: true, motion: true, loading: true, start: 'games', chatter: 'normal' };
+  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', bg: '', motion: true, loading: true, start: 'games', chatter: 'normal' };
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  if (saved.doodles === false && !saved.bg) saved.bg = 'none'; // older versions had an on/off switch
+  delete saved.doodles;
   let icon = document.querySelector('link[rel=icon]'), defaultIcon = icon.href, defaultTitle = document.title;
   const prefs = window.prefs = { ...DEFAULTS, ...saved };
   const secret = v => Object.defineProperty(prefs, v[0], { value: v[1], enumerable: false });
@@ -14,7 +16,7 @@
       const fresh = document.createElement('link'); fresh.rel = 'icon'; fresh.referrerPolicy = 'no-referrer'; fresh.href = want;
       icon.replaceWith(fresh); icon = fresh;
     }
-    root.dataset.theme = prefs.theme; root.dataset.motion = prefs.motion ? 'on' : 'off'; root.dataset.doodles = prefs.doodles ? 'on' : 'off';
+    root.dataset.theme = prefs.theme; root.dataset.motion = prefs.motion ? 'on' : 'off';
     root.classList.toggle('noload', !prefs.loading);
     if (prefs.accent) {
       const [r, g, b] = [1, 3, 5].map(i => parseInt(prefs.accent.slice(i, i + 2), 16));

@@ -6,7 +6,7 @@ const best = (n, v) => { const b = store.get('best', {}); if (v > (b[n] || 0)) {
 export const bestScores = () => store.get('best', {});
 export const gameNames = () => G.map(g => g[0]);
 
-export function initGames(onPlaying) {
+export function initGames() {
   const cv = $('cv'), ctx = cv.getContext('2d'), art = i => `img/covers/${i}.webp`;
   let favs = store.get('favs', []), recent = store.get('recent', []), paused = false, index = 0;
 
@@ -45,7 +45,7 @@ export function initGames(onPlaying) {
     const [n, , , how, make] = G[i];
     index = i; score = 0; over = false; px = 200; py = 0; held = {}; down = null; game = make(); setPause(false);
     recent = [n, ...recent.filter(r => r !== n)].slice(0, 30); store.set('recent', recent);
-    $('browse').hidden = true; $('play').hidden = false; $('name').textContent = n; $('how').textContent = how; onPlaying(true); scrollTo(0, 0); emit('play', { name: n });
+    $('browse').hidden = true; $('play').hidden = false; $('name').textContent = n; $('how').textContent = how; scrollTo(0, 0); emit('play', { name: n });
     let last = performance.now(), acc = 0;
     const loop = now => {
       raf = requestAnimationFrame(loop);
@@ -63,7 +63,7 @@ export function initGames(onPlaying) {
     if ($('play').hidden) return;
     cancelAnimationFrame(raf); const name = G[index][0]; if (!over && score > best(name, 0)) emit('round', { name, score, record: true }); best(name, score); game = null;
     if (document.fullscreenElement) document.exitFullscreen();
-    $('play').hidden = true; $('browse').hidden = false; onPlaying(false); apply();
+    $('play').hidden = true; $('browse').hidden = false; apply();
   };
   const full = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.().catch(() => {});
   $('back').onclick = () => { const c = cards[index].card; stop(); c.scrollIntoView({ block: 'center' }); c.querySelector('button').focus({ preventScroll: true }); };

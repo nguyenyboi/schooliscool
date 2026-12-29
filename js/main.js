@@ -1,5 +1,5 @@
 import { $, calm } from './util.js';
-import { background, startBackground } from './background.js';
+import { startBackground } from './background.js';
 import { initGames } from './arcade.js';
 import { initTools } from './tools.js';
 import { initProxies } from './proxies.js';
@@ -78,7 +78,7 @@ addEventListener('resize', movePill); document.fonts?.ready.then(movePill);
 
 prefs.apply();
 startBackground($('bg')); prefs.loading ? loader() : $('loader').remove();
-hooks.games = initGames(playing => background.paused = playing);
+hooks.games = initGames();
 initTools($('tools')); initProxies();
 hooks.ai = initAI(); hooks.chat = initChat(); hooks.settings = initSettings($('settings'));
 const play = name => { show('games'); hooks.games.start(name); };

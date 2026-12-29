@@ -3,7 +3,7 @@ import { $, el, emit, store } from './util.js';
 import { gameNames } from './arcade.js';
 import { dailyGame } from './level.js';
 import { solve } from './math.js';
-import { THEMES } from './settings.js';
+import { THEMES, BACKGROUNDS } from './settings.js';
 
 export function initSearch({ show, play, surprise }) {
   const box = $('find'), inp = $('findin'), list = $('findlist'); let shown = [], at = 0;
@@ -15,6 +15,7 @@ export function initSearch({ show, play, surprise }) {
     ...gameNames().map(t => ({ t, kind: 'Game', go: () => play(t) })),
     ...[...document.querySelectorAll('#tools .tool')].map(s => ({ t: s.querySelector('h2').textContent, kind: 'Tool', go: tool(s) })),
     ...Object.entries(THEMES).map(([k, t]) => ({ t: `${t} theme`, kind: 'Theme', go: () => prefs.save({ theme: k }) })),
+    ...Object.entries(BACKGROUNDS).map(([k, t]) => ({ t: `${t.replace(/ \(.*/, '')} background`, kind: 'Background', go: () => prefs.save({ bg: k }) })),
     ...[...document.querySelectorAll('#plink option')].filter(o => o.value).map(o => ({ t: o.textContent, kind: `Proxy, ${o.parentNode.label}`, go: () => { show('proxies'); $('plink').value = o.value; $('plaunch').click(); } })),
   ];
   const score = (t, q) => { t = t.toLowerCase(); const i = t.indexOf(q); if (i === 0) return 3; if (i > 0) return /[\s.\-]/.test(t[i - 1]) ? 2 : 1; let k = 0; for (const c of t) if (c === q[k]) k++; return q.length > 2 && k === q.length && t.length < 24 ? .5 : 0; };
