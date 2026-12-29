@@ -1,16 +1,17 @@
 // A chatroom of bots. They run short scenes with each other, ask you things, and answer you.
-// Replies are scripted by topic; if the offline AI is already loaded, it covers anything off-script.
+// brain.js works out what you said and how to react. If the offline AI is already loaded, it answers factual questions.
 import { $, el, pick, store, calc } from './util.js';
 import { engine } from './ai.js';
 import { gameNames, bestScores } from './arcade.js';
+import { understand, clean, keyword, RECALL } from './brain.js';
 
 const BOTS = {
-  Maya: { c: '#ffd95a', bio: 'Plays everything', style: 'a competitive gamer who loves arcade games' },
-  Theo: { c: '#86ccff', bio: 'Math and space', style: 'a math and space nerd who shares facts' },
-  Juno: { c: '#ff9ab3', bio: 'Art and music', style: 'a dreamy artist who loves music and drawing' },
-  Rex: { c: '#ffb27a', bio: 'Bad jokes', style: 'a class clown who makes silly jokes' },
-  Sol: { c: '#93eaae', bio: 'Sports and snacks', style: 'an upbeat athlete who is always hungry' },
-  Pip: { c: '#cdb4ff', bio: 'Asks questions', style: 'a curious kid who asks fun questions' },
+  Maya: { c: '#ffd95a', bio: 'Plays everything' },
+  Theo: { c: '#86ccff', bio: 'Math and space' },
+  Juno: { c: '#ff9ab3', bio: 'Art and music' },
+  Rex: { c: '#ffb27a', bio: 'Bad jokes' },
+  Sol: { c: '#93eaae', bio: 'Sports and snacks' },
+  Pip: { c: '#cdb4ff', bio: 'Asks questions' },
 };
 const NAMES = Object.keys(BOTS);
 
@@ -47,8 +48,8 @@ const TOPICS = [
   { re: /\bjokes?\b|make me laugh|funny/i, say: ['Rex: what do you call a fish with no eyes? a fsh', 'Rex: I\'d tell you a pizza joke but it\'s too cheesy', 'Rex: why can\'t a nose be 12 inches long? then it\'d be a foot', 'Rex: parallel lines have so much in common. shame they\'ll never meet', 'Theo: there are 10 kinds of people. those who get binary and those who don\'t', 'Pip: knock knock'], then: ['Theo: 2 out of 10', 'Juno: I hate that I laughed', 'Maya: banned', 'Sol: ok that got me'] },
   { re: /\b(sad|lonely|depressed|bad day|stressed|anxious|upset|cry(ing)?|tired of)\b/i, say: ['Juno: I\'m sorry, that sounds rough. do you want to talk about it or get distracted?', 'Sol: that\'s a lot. be easy on yourself today', 'Pip: I\'m sorry {you}. is there someone near you that you can talk to about it?', 'Maya: ugh, I\'m sorry. we\'re here if you want to vent', 'Theo: that sounds hard. one small thing at a time', 'Rex: no jokes for a sec. I\'m sorry you\'re dealing with that'] },
   { re: /\b(bored|boring|nothing to do)\b/i, say: ['Maya: go play {game}, then tell me your score', 'Pip: ok would you rather have no elbows or no knees', 'Juno: open the drawing pad in Tools and draw Rex as a potato', 'Rex: have you tried staring at a wall? different wall?', 'Sol: ten jumping jacks, right now, I\'m counting', 'Theo: figure out how many seconds old you are'], then: ['Maya: or try {game2}', 'Rex: seconding that'] },
-  { re: /\b(homework|test|exam|quiz|teacher|class|school|study(ing)?|essay|project)\b/i, say: ['Theo: which subject? I can help if it\'s math', 'Maya: do 20 minutes, then one round of {game}. that\'s the system', 'Rex: my homework ate my dog', 'Juno: color-coded notes. trust me', 'Sol: snack first, then study', 'Pip: what are you learning about?'], then: ['Theo: the AI tab can explain stuff too, just double-check it', 'Sol: you\'ve got this'] },
-  { re: /\b(game|games|play(ing|ed)?|score|arcade|level|boss)\b/i, say: ['Maya: my top pick today is {game}', 'Rex: I peaked at {game} and it\'s been downhill since', 'Juno: {game} is so cute', 'Sol: {game}, first to lose buys lunch', 'Theo: 2048 is basically homework in disguise', 'Pip: what\'s your favorite one so far?'], then: ['Maya: {best}', 'Sol: ok who\'s up for {game2}', 'Rex: I demand a rematch'] },
+  { re: /\b(homework|test|exam|quiz|study(ing)?|studied|essay|project)\b/i, say: ['Theo: which subject? I can help if it\'s math', 'Maya: do 20 minutes, then one round of {game}. that\'s the system', 'Rex: my homework ate my dog', 'Juno: color-coded notes. trust me', 'Sol: snack first, then study', 'Pip: what are you learning about?'], then: ['Theo: the AI tab can explain stuff too, just double-check it', 'Sol: you\'ve got this'] },
+  { re: /\b(game|games|play(ing|ed)?|arcade|high ?score)\b/i, say: ['Maya: my top pick today is {game}', 'Rex: I peaked at {game} and it\'s been downhill since', 'Juno: {game} is so cute', 'Sol: {game}, first to lose buys lunch', 'Theo: 2048 is basically homework in disguise', 'Pip: what\'s your favorite one so far?'], then: ['Maya: {best}', 'Sol: ok who\'s up for {game2}', 'Rex: I demand a rematch'] },
   { re: /\b(food|pizza|snacks?|hungry|lunch|dinner|breakfast|burgers?|tacos?|chips|candy|eat(ing)?)\b/i, say: ['Sol: now we\'re talking. what are we eating', 'Rex: I\'m on a seafood diet. I see food and I eat it', 'Theo: a pizza with radius z and height a has volume pi·z·z·a', 'Juno: only if it\'s arranged nicely on the plate', 'Maya: gamer fuel. approved', 'Pip: sweet or salty?'], then: ['Rex: classic, never gets old', 'Sol: I\'m so hungry now'] },
   { re: /\b(music|songs?|sing(ing)?|band|rap|guitar|piano|drums|album|playlist)\b/i, say: ['Juno: ooh what are you listening to?', 'Maya: boss battle music while doing chores. life changing', 'Rex: I play the triangle. it\'s an acute instrument', 'Sol: need something for my running playlist, ideas?', 'Theo: octaves are just doubling a frequency. music is math', 'Pip: can you play anything?'], then: ['Juno: send me the whole playlist honestly', 'Sol: adding it'] },
   { re: /\b(soccer|football|basketball|baseball|sports?|gym|run(ning)?|swim(ming)?|tennis|volleyball|track|workout)\b/i, say: ['Sol: yes!! what position do you play?', 'Rex: I\'m great at sports. watching them. from the couch', 'Maya: does {game} count as a sport', 'Theo: a curveball is just air pressure doing its thing', 'Pip: what\'s the hardest sport do you think?', 'Juno: I\'m in it for the uniforms'], then: ['Sol: someone finally gets it'] },
@@ -56,34 +57,36 @@ const TOPICS = [
   { re: /\b(cats?|dogs?|puppy|kittens?|pets?|animals?|birds?|hamster)\b/i, say: ['Pip: what\'s its name?? or its future name', 'Juno: I need to draw it immediately', 'Rex: my cat runs this house, I just pay rent', 'Sol: dogs are the best running partners', 'Theo: cats sleep around 12 to 16 hours a day. goals', 'Maya: pets always walk on the keyboard at the worst moment'], then: ['Juno: we need pictures', 'Sol: 10/10 animal'] },
   { re: /\b(movies?|shows?|anime|netflix|watch(ing)?|youtube|series)\b/i, say: ['Juno: what should I watch next? I need something pretty', 'Rex: I only watch the credits. underrated cast', 'Maya: anything with a tournament arc', 'Theo: space movies, so I can complain about the physics', 'Pip: no spoilers!! ok maybe one', 'Sol: sports movie. training montage. every time'] },
   { re: /\b(thanks|thank you|thx|ty)\b/i, say: ['Sol: anytime', 'Theo: no problem', 'Juno: of course!', 'Maya: np', 'Rex: that\'ll be five dollars', 'Pip: you\'re welcome!'] },
-  { re: /\b(bye|goodbye|gtg|cya|see ya|goodnight|gn|later)\b/i, short: true, say: ['Sol: see ya {you}!', 'Maya: later, go practice', 'Juno: byeee', 'Theo: bye {you}', 'Rex: don\'t leave me with them', 'Pip: come back soon!'] },
+  { re: /\b(bye|goodbye|gtg|cya|see ya|goodnight|gn|see you later)\b/i, short: true, say: ['Sol: see ya {you}!', 'Maya: later, go practice', 'Juno: byeee', 'Theo: bye {you}', 'Rex: don\'t leave me with them', 'Pip: come back soon!'] },
   { re: /\b(stupid|dumb|ugly|shut up|hate you|idiot|trash|suck)\b/i, say: ['Rex: wow. right in the circuits', 'Maya: say that after you beat me at {game}', 'Sol: easy there, have a snack', 'Juno: that\'s going in my sad painting', 'Theo: noted and ignored', 'Pip: that\'s not very nice :('] },
   { re: /\b(lol|lmao|haha+|rofl)\b/i, short: true, say: ['Rex: I\'m here all week', 'Juno: hehe', 'Maya: LOL', 'Pip: what\'s funny? tell me', 'Sol: haha', 'Theo: humor detected'] },
 ];
 const CRISIS = /\b(kill(ing)? my ?self|suicid\w*|want to die|wanna die|end my life|hurt(ing)? my ?self|self.?harm|cut(ting)? my ?self|kms)\b/i;
-const OFFSCRIPT = {
-  ask: ['Theo: good question. I honestly don\'t know', 'Rex: the answer is ducks. it\'s always ducks', 'Pip: ooh I was wondering that too', 'Maya: no idea, but I\'d say yes', 'Juno: hmm, what do you think?', 'Sol: ask me after lunch'],
-  tell: ['Pip: wait tell me more', 'Rex: bold statement, I support it', 'Sol: honestly, fair', 'Maya: true', 'Juno: I like the way you think', 'Theo: interesting. go on'],
+const UNSURE = {
+  ask: ['Theo: hmm, I don\'t know that one. the AI tab might', 'Pip: ooh I don\'t know. what do you think?', 'Rex: I could make something up, but Theo gets mad', 'Maya: no clue honestly. what\'s your guess?'],
+  key: ['Pip: wait, {key}? tell me more', 'Juno: ok I need the full story about the {key} part', 'Sol: {key}, huh. how come?', 'Maya: hold on, back up. what about {key}?', 'Theo: interesting. what got you thinking about {key}?', 'Rex: I was not expecting the word {key} today. go on'],
+  bare: ['Pip: tell me more?', 'Sol: how come?', 'Maya: ok and then what', 'Juno: I\'m listening'],
 };
+const HEARD = ['Pip: ohh ok that makes sense', 'Sol: got it. that\'s actually pretty cool', 'Juno: thanks for explaining, I get it now', 'Rex: I understood most of those words', 'Maya: ok respect'];
 
 export function initChat() {
   const log = $('chatlog'), typing = $('typing'), nick = $('nick');
   let visible = false, turn = 0, pending = null, timer, deck = [], started = false;
-  const recent = [], transcript = [];
+  const recent = [], facts = [];
+  let scenes = 0;
   const you = () => nick.value.trim() || 'you';
   nick.value = store.get('nick', ''); nick.placeholder = 'you'; nick.oninput = () => store.set('nick', nick.value.trim());
   const parse = s => { const i = s.indexOf(': '); return [s.slice(0, i), s.slice(i + 2)]; };
   const fresh = lines => { const a = lines.filter(l => !recent.includes(l)), l = pick(a.length ? a : lines); recent.push(l); if (recent.length > 60) recent.shift(); return l; };
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  const vars = () => { const g = gameNames(), a = pick(g), b = pick(g.filter(n => n !== a)), top = Object.entries(bestScores()).sort((p, q) => q[1] - p[1])[0]; return { you: you(), game: a, game2: b, best: top ? `your ${top[1]} in ${top[0]} isn't bad` : 'you haven\'t set a single score yet, get on it' }; };
-  const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+  const vars = () => { const g = gameNames(), a = pick(g), b = pick(g.filter(n => n !== a)), top = Object.entries(bestScores()).sort((p, q) => q[1] - p[1])[0]; return { you: you(), game: a, game2: b, time: new Date().toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }), best: top ? `your ${top[1]} in ${top[0]} isn't bad` : 'you haven\'t set a single score yet, get on it' }; };
+  const fill = (s, v) => s.replace(/\{(\w+)\}/g, (all, k) => v[k] ?? all);
 
   function post(who, text) {
     const end = log.scrollHeight - log.scrollTop - log.clientHeight < 80 || who === null, m = el('div', { className: 'msg' + (who ? '' : ' me') });
     if (who) { m.style.setProperty('--c', BOTS[who].c); m.append(el('span', { className: 'who', textContent: who })); }
     m.append(el('div', { className: 'b', textContent: text })); log.append(m);
     while (log.children.length > 200) log.firstChild.remove();
-    transcript.push(`${who || you()}: ${text}`); if (transcript.length > 6) transcript.shift();
     if (end) log.scrollTop = log.scrollHeight;
   }
   // Each run gets a turn number; a newer turn (you spoke) makes older ones stop mid-scene.
@@ -97,51 +100,57 @@ export function initChat() {
   const idle = (min = 5000, max = 12000) => { clearTimeout(timer); if (visible && !document.hidden) timer = setTimeout(scene, min + Math.random() * (max - min)); };
   async function scene() {
     const t = ++turn, v = vars(); pending = null;
+    // Every third scene or so, bring up something you told them earlier.
+    if (facts.length && ++scenes % 3 === 0) {
+      const f = facts.shift(), [open, reply] = RECALL[f.type].map(l => l.replace('{v}', f.value));
+      if (await speak(open, v, t)) { pending = { replies: [reply] }; idle(14000, 22000); }
+      return;
+    }
     if (!deck.length) deck = [...SCENES].sort(() => Math.random() - .5);
     const s = deck.pop();
     for (const l of s.lines) if (!await speak(l, v, t)) return;
-    if (s.ask && Math.random() < .75) { if (!await speak(s.ask[0], v, t)) return; pending = { bot: parse(s.ask[0])[0], replies: s.ask.slice(1) }; idle(14000, 22000); } else idle();
+    if (s.ask && Math.random() < .75) { if (!await speak(s.ask[0], v, t)) return; pending = { replies: s.ask.slice(1) }; idle(14000, 22000); } else idle();
   }
 
   async function answer(msg) {
     const t = ++turn, v = vars(), ask = pending; pending = null; clearTimeout(timer); typing.textContent = '';
-    const run = async lines => { for (const l of lines) if (!await speak(l, v, t)) return; idle(9000, 18000); };
-    if (CRISIS.test(msg)) return run(['Juno: hey, pausing everything. we\'re only bots, but what you said matters', 'Sol: please talk to someone you trust right now: a parent, a teacher, a counselor, a friend', 'Theo: in the US or Canada you can call or text 988 any time. elsewhere, findahelpline.com lists numbers near you']);
-    const target = NAMES.find(n => new RegExp(`\\b${n}\\b`, 'i').test(msg)), others = who => NAMES.filter(n => n !== who);
+    if (CRISIS.test(msg)) return (async lines => { for (const l of lines) if (!await speak(l, v, t)) return; idle(60000, 90000); })(['Juno: hey, pausing everything. we\'re only bots, but what you said matters', 'Sol: please talk to someone you trust right now: a parent, a teacher, a counselor, a friend', 'Theo: in the US or Canada you can call or text 988 any time. elsewhere, findahelpline.com lists numbers near you']);
+    const target = NAMES.find(n => new RegExp(`\\b${n}\\b`, 'i').test(msg)), text = clean(msg), words = text.split(' ').length;
+    v.msg = msg.trim().replace(/[.!?]+$/, '');
+    // Say the lines; if they end in a question, remember what to say to your answer.
+    const talk = async (lines, replies, loose) => { for (const l of lines) if (!await speak(l, v, t)) return; if (replies) pending = { replies, loose }; idle(replies ? 16000 : 9000, replies ? 24000 : 18000); };
     const sum = msg.match(/(?:sqrt|√|\(|-?\d)[\d\s.+\-−*×x÷/%^()√]*[+\-−*×x÷/%^√][\d\s.+\-−*×x÷/%^()]*\d\)?|sqrt\s*\(?\d+\.?\d*\)?/i);
-    if (sum) try { return await run([`Theo: ${sum[0].trim()} = ${calc(sum[0].replace(/x/gi, '*'))}`, ...(Math.random() < .4 ? [fresh(['Rex: show off', 'Maya: too fast', 'Pip: how do you do that'])] : [])]); } catch {}
-    const words = msg.trim().split(/\s+/).length;
-    const topic = TOPICS.find(p => p.re.test(msg) && (!p.short || words <= 5));
-    const by = (lines, who) => lines.filter(l => parse(l)[0] === who);
+    if (sum && !/%\s*of/i.test(msg)) try { return await talk([`Theo: ${sum[0].trim()} = ${calc(sum[0].replace(/x/gi, '*'))}`]); } catch {}
 
-    if (ask && !target && !msg.includes('?')) {
-      const own = by(ask.replies, ask.bot), rest = ask.replies.filter(l => parse(l)[0] !== ask.bot);
-      return run([own[0] || rest[0], pick(rest)].filter((l, i, a) => a.indexOf(l) === i));
+    const got = understand(msg, { names: NAMES, target }), isQ = /\?\s*$|^(who|what|why|how|when|where|which|is|are|do|does|did|can|could|should|would|will)\b/.test(text);
+    if (got?.fact && facts.length < 8) facts.push(got.fact);
+    const isTopic = p => p.re.test(msg) && (!p.short || words <= 4), greeting = TOPICS.find(p => p.short && isTopic(p));
+    if (got?.sad) return talk(got.lines, got.replies);
+    // You're answering something a bot just asked. Short echoes only, so {msg} never repeats a whole paragraph.
+    // If a longer message clearly says something of its own, react to that instead.
+    if (ask && !isQ && !target && !greeting && !text.includes(' or ') && (!got || (words < 4 && !/\byou\b/.test(text))) && !(ask.loose && TOPICS.some(isTopic))) {
+      if (/^(no|nah|nope|not really|none|nothing)\b/.test(text)) return talk([fresh(['Pip: ok fair enough', 'Sol: that\'s alright', 'Rex: honest. I like it'])]);
+      if (/^(i dont know|not sure|maybe|idk)\b/.test(text)) return talk([fresh(['Theo: that\'s ok, no rush', 'Juno: you can think about it'])]);
+      const fits = ask.replies.filter(l => !l.includes('{msg}') || words <= 3);
+      return talk(fits.length ? fits : [fresh(HEARD)]);
     }
-    if (topic) {
-      const own = target ? by(topic.say, target) : [];
-      if (!target || own.length) {
-        const first = fresh(own.length ? own : topic.say), who = parse(first)[0], lines = [first];
-        const more = [...(topic.then || []), ...topic.say].filter(l => parse(l)[0] !== who);
-        if (Math.random() < .65) lines.push(fresh(more));
-        return run(lines);
-      }
+    if (got) return talk(got.lines, got.replies);
+
+    const about = greeting || TOPICS.find(isTopic), own = l => parse(l)[0] === target;
+    if (about && (!target || about.say.some(own))) {
+      const first = fresh(target ? about.say.filter(own) : about.say), next = (about.then || []).filter(l => parse(l)[0] !== parse(first)[0]);
+      return talk(next.length && Math.random() < .6 ? [first, fresh(next)] : [first], parse(first)[1].endsWith('?') ? HEARD.filter(l => parse(l)[0] !== parse(first)[0]).slice(0, 1) : null, true);
     }
-    const who = target || pick(NAMES), q = /\?|^(who|what|why|how|when|where|is|are|do|does|can|should|would)\b/i.test(msg);
-    if (engine.ready && !engine.busy) {
-      typing.textContent = `${who} is typing…`;
-      const text = await engine.reply([
-        { role: 'system', content: `You are ${who}, ${BOTS[who].style}, a bot in a friendly school group chat. Reply to the last message in one short, casual sentence. Keep it school-appropriate. Do not use names or quotes.` },
-        { role: 'user', content: transcript.slice(-3).join('\n') },
-      ], { max: 45, temperature: .7 }).catch(() => '');
+    if (isQ && engine.ready && !engine.busy && !/\byou\b/.test(text)) {
+      typing.textContent = 'Theo is typing…';
+      const out = await engine.reply([{ role: 'system', content: 'Answer the question in one short, simple sentence.' }, { role: 'user', content: msg }], { max: 50, temperature: .2 }).catch(() => '');
       if (t !== turn) return;
-      const clean = text.split('\n')[0].replace(new RegExp(`^(${NAMES.join('|')})\\s*:\\s*`, 'i'), '').replace(/^"|"$/g, '').replace(/([.!?])[^.!?]*$/, '$1').trim();
       typing.textContent = '';
-      if (clean) { post(who, clean); return idle(9000, 18000); }
+      const said = out.split('\n')[0].replace(/([.!?])[^.!?]*$/, '$1').trim();
+      if (said) return talk([`Theo: ${said}`, 'Theo: I think. double-check me']);
     }
-    const pool = OFFSCRIPT[q ? 'ask' : 'tell'], first = by(pool, who)[0], lines = [first];
-    if (Math.random() < .5) { const o = pick(others(who)); lines.push(by(pool, o)[0]); }
-    return run(lines);
+    const key = keyword(text), line = fresh(UNSURE[isQ ? 'ask' : key ? 'key' : 'bare']).replace('{key}', key);
+    return talk([target ? `${target}: ${parse(line)[1]}` : line], HEARD.filter(l => parse(l)[0] !== parse(line)[0]).sort(() => Math.random() - .5).slice(0, 1), true);
   }
 
   $('members').append(...NAMES.map(n => { const b = el('button', { type: 'button' }, n, el('small', { textContent: BOTS[n].bio })); b.onclick = () => { $('chatin').value = `@${n} ` + $('chatin').value.replace(/^@\w+ /, ''); $('chatin').focus(); }; const li = el('li', {}, b); li.style.setProperty('--c', BOTS[n].c); return li; }));

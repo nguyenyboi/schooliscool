@@ -16,7 +16,7 @@ Then open http://localhost:8000. Opening `index.html` directly from disk won't w
 | --- | --- |
 | `js/links.js` | Proxy links, by group. Edit this to add or remove some. |
 | `js/games.js`, `js/arcade.js` | The games (from neon-arcade), and the browser and player around them |
-| `js/chat.js` | Bots, their scenes and their replies |
+| `js/chat.js`, `js/brain.js` | The bots and their scenes, and how they understand and answer you |
 | `js/ai.js` | Loads and runs the AI |
 | `model/` | SmolLM2-360M-Instruct (Q4_K_M GGUF), split into 45 MB parts for GitHub |
 | `vendor/` | wllama 4.1.0, which runs llama.cpp in the browser |
