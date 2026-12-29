@@ -1,25 +1,7 @@
 // More tools. "tool" builds a card and returns [find one, find all] for the things inside it.
 import { el, store } from './util.js';
 import { solve } from './math.js';
-
-// "x^2 + sin(x)" -> a function of x, without eval.
-export function compile(src) {
-  const t = src.toLowerCase().replace(/^\s*(?:y|f\(x\))\s*=/, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/√/g, 'sqrt').replace(/²/g, '^2').replace(/³/g, '^3').match(/\d+\.?\d*|\.\d+|pi|[a-z]+|\S/g) || [];
-  const F = { sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, abs: Math.abs, log: Math.log10, ln: Math.log, exp: Math.exp, floor: Math.floor }; let i = 0;
-  const bad = m => { throw new Error(m || "That formula doesn't look right."); };
-  const sum = () => { let a = term(); while (t[i] === '+' || t[i] === '-') { const o = t[i++], l = a, r = term(); a = o === '+' ? x => l(x) + r(x) : x => l(x) - r(x); } return a; };
-  const term = () => { let a = sign(); for (;;) { const o = t[i], l = a; if (o === '*' || o === '/') { i++; const r = sign(); a = o === '*' ? x => l(x) * r(x) : x => l(x) / r(x); } else if (o !== undefined && /^[a-z(\d.]/.test(o)) { const r = pow(); a = x => l(x) * r(x); } else return a; } };
-  const sign = () => { if (t[i] === '-') { i++; const a = sign(); return x => -a(x); } if (t[i] === '+') i++; return pow(); };
-  const pow = () => { const b = atom(); if (t[i] !== '^') return b; i++; const e = sign(); return x => b(x) ** e(x); };
-  const atom = () => {
-    const k = t[i++]; if (k === undefined) bad();
-    if (k === '(') { const a = sum(); if (t[i++] !== ')') bad('A bracket is missing.'); return a; }
-    if (k === 'x') return x => x; if (k === 'pi') return () => Math.PI; if (k === 'e') return () => Math.E;
-    if (Object.hasOwn(F, k)) { const f = F[k], a = atom(); return x => f(a(x)); }
-    return /^[\d.]/.test(k) ? () => +k : bad(/^[a-z]+$/.test(k) ? `I don't know "${k}". Use x.` : '');
-  };
-  const f = sum(); if (i < t.length) bad(); return f;
-}
+import { initGraph } from './graph.js';
 
 const PASSAGES = [
   'The bell rang twice, but nobody moved, because the hamster was out again and everyone wanted to see who would catch it first.',
@@ -34,26 +16,7 @@ export function initTools2(tool) {
     const [q] = tool('Math solver', '<input autocomplete="off" placeholder="solve 2x + 5 = 15" aria-label="Math question"><output></output><p class="muted">Try "20% of 50", "average of 4, 8 and 9" or "5 km to miles".</p>'), hint = q('p').textContent;
     q('input').oninput = e => { const s = e.target.value.trim(); let r = null; try { r = s && solve(s); } catch {} q('output').textContent = r ? r.text : ''; q('p').textContent = r?.how ? 'How: ' + r.how : s && !r ? "Can't work that one out yet. Keep typing or word it another way." : hint; };
   }
-  { // Graphing calculator
-    const [q, all] = tool('Graphing calculator', '<input autocomplete="off" value="x^2 - 4" aria-label="y equals"><canvas width="600" height="420" aria-label="Graph"></canvas><div class="bar"><button class="btn">Zoom in</button><button class="btn">Zoom out</button><button class="btn">Center</button></div><p class="muted" role="status"></p>');
-    const cv = q('canvas'), g = cv.getContext('2d'), inp = q('input'), say = q('p'); let cx = 0, cy = 0, span = 20, drag = null; cv.style.cursor = 'grab';
-    const draw = () => {
-      const k = 600 / span, X = x => 300 + (x - cx) * k, Y = y => 210 - (y - cy) * k;
-      g.fillStyle = '#f4f2e8'; g.fillRect(0, 0, 600, 420);
-      const p = 10 ** Math.floor(Math.log10(span / 5)), gap = [1, 2, 5, 10].map(m => m * p).find(s => span / s <= 10); g.font = '15px Figtree, sans-serif'; g.lineWidth = 1;
-      const tag = v => String(+v.toPrecision(6));
-      for (let n = Math.ceil((cx - span / 2) / gap); n * gap <= cx + span / 2; n++) { g.strokeStyle = n ? '#cfd8d0' : '#31524a'; g.beginPath(); g.moveTo(X(n * gap), 0); g.lineTo(X(n * gap), 420); g.stroke(); if (n) { g.fillStyle = '#4a6159'; g.fillText(tag(n * gap), X(n * gap) + 3, Math.min(414, Math.max(16, Y(0) - 4))); } }
-      for (let n = Math.ceil((cy - span * .35) / gap); n * gap <= cy + span * .35; n++) { g.strokeStyle = n ? '#cfd8d0' : '#31524a'; g.beginPath(); g.moveTo(0, Y(n * gap)); g.lineTo(600, Y(n * gap)); g.stroke(); if (n) { g.fillStyle = '#4a6159'; g.fillText(tag(n * gap), Math.min(556, Math.max(3, X(0) + 4)), Y(n * gap) - 3); } }
-      let f; try { f = compile(inp.value); say.textContent = 'Drag to move. Works with sin, cos, tan, sqrt, abs, log, ln, pi and e.'; } catch (e) { say.textContent = inp.value.trim() ? e.message : 'Type a formula with x in it.'; return; }
-      g.strokeStyle = '#c2410c'; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); let last = null;
-      for (let s = 0; s <= 1200; s++) { const x = cx + (s / 1200 - .5) * span, v = Y(f(x)); if (!Number.isFinite(v)) { last = null; continue; } const c = Math.max(-2000, Math.min(2400, v)); last === null || Math.abs(c - last) > 1200 ? g.moveTo(s / 2, c) : g.lineTo(s / 2, c); last = c; }
-      g.stroke();
-    };
-    const [inn, out, mid] = all('button'); inn.onclick = () => { span = Math.max(.01, span / 1.6); draw(); }; out.onclick = () => { span = Math.min(1e5, span * 1.6); draw(); }; mid.onclick = () => { cx = cy = 0; span = 20; draw(); };
-    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; };
-    cv.onpointermove = e => { if (!drag) return; const s = span / cv.getBoundingClientRect().width; cx -= (e.clientX - drag[0]) * s; cy += (e.clientY - drag[1]) * s; drag = [e.clientX, e.clientY]; draw(); };
-    cv.onpointerup = cv.onpointercancel = () => drag = null; inp.oninput = draw; draw();
-  }
+  initGraph(tool);
   { // To-do list
     const [q] = tool('To-do list', '<form class="row"><input autocomplete="off" maxlength="120" placeholder="Add something" aria-label="New task"><button class="btn main" style="flex:0 0 auto">Add</button></form><ul class="todo"></ul><p class="muted"></p>'); let list = store.get('todo', []);
     const draw = () => {

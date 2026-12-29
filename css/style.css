@@ -110,6 +110,17 @@ footer{padding:0 20px 18px;text-align:center;font-size:.78rem}
 .tool input[type=color]{height:44px;padding:4px}
 .tool canvas{width:100%;background:var(--chalk);border-radius:var(--r);touch-action:none;cursor:crosshair}
 
+.tool.wide{column-span:all}
+.graph{display:grid;grid-template-columns:minmax(250px,320px) minmax(0,1fr);gap:16px;min-height:0}.gside,.gmain{display:grid;gap:10px;align-content:start;min-width:0}
+.gwrap{height:clamp(300px,58dvh,560px);min-width:0;border-radius:var(--r);overflow:hidden}.graph canvas{display:block;width:100%;height:100%;border-radius:0;cursor:grab;touch-action:none}.graph canvas:active{cursor:grabbing}.graph canvas:focus-visible{outline-offset:-3px}
+.glines{list-style:none;margin:0;padding:0;display:grid;gap:8px}.glines li{display:grid;grid-template-columns:30px minmax(0,1fr) 36px;gap:6px;align-items:center}.glines small{grid-column:2/-1;color:var(--dim)}.glines small:empty{display:none}.glines .bad{color:var(--pink)}
+.glines input{font-family:ui-monospace,Consolas,monospace}.glines .btn{padding:6px 0;font-size:1.2rem;line-height:1.2}
+.gdot{width:26px;height:26px;border-radius:50%;border:3px solid var(--c);background:none;cursor:pointer;box-shadow:0 0 0 2px var(--chalk)}.gdot[aria-pressed=true]{background:var(--c)}
+.gvars{display:grid;gap:8px}.gvars:empty{display:none}.gvar{display:grid;grid-template-columns:14px minmax(0,1fr) 78px auto;gap:8px;align-items:center}.gvar .btn{padding:6px 10px;font-size:.85rem}.gvar input[type=range]{padding:0;accent-color:var(--accent)}.gvar input[type=number]{padding:6px 8px}
+.graph summary{cursor:pointer;font-weight:600}.graph details p{margin-top:8px;line-height:1.8}.graph code{color:var(--accent);font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+.gmain .bar .btn{flex:0 1 auto;padding:7px 14px}.gside .bar select{flex:1;width:auto}
+.gtable{max-height:260px;overflow:auto;border:1.5px solid var(--line);border-radius:var(--r)}.gtable p{padding:12px}.gtable table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.gtable :is(th,td){padding:5px 12px;text-align:right;border-bottom:1px solid var(--line)}.gtable th{position:sticky;top:0;background:var(--raise)}
+.tool.wide:fullscreen,.tool.cover{overflow:auto;border:0;border-radius:0;align-content:start}.tool.cover{position:fixed;inset:0;z-index:40;margin:0}:is(.wide:fullscreen,.cover) .gwrap{height:calc(100dvh - 175px);min-height:260px}
 #tools>.found{border-color:var(--accent)}
 .todo{list-style:none;margin:0;padding:0;display:grid;gap:8px}.todo li{display:flex;justify-content:space-between;align-items:center;gap:10px}.todo .switch{min-width:0;overflow-wrap:anywhere}.todo .btn{padding:4px 10px;font-size:.85rem}.todo .done{text-decoration:line-through;color:var(--dim)}
 .study{display:grid;gap:10px}.flip{min-height:120px;white-space:normal;font-size:1.2rem;overflow-wrap:anywhere}
@@ -157,6 +168,7 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
 
 @media(max-width:1080px){header{flex-wrap:wrap;gap:8px 16px;padding-bottom:8px}header nav{order:3;margin:0 auto}header .brand{flex:1 1 auto}}
 @media(max-width:760px){
+  .graph{grid-template-columns:minmax(0,1fr)}.gwrap{height:min(52dvh,92vw)}
   nav button{padding:8px;font-size:.95rem}
   .talk{height:calc(100dvh - 200px)}
   #chat{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
