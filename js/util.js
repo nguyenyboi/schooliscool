@@ -4,6 +4,8 @@ export const store = {
   set(k, v) { try { localStorage.setItem('sic_' + k, JSON.stringify(v)); } catch {} },
 };
 export const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+// Tell the rest of the site something happened (see level.js).
+export const emit = (type, data = {}) => dispatchEvent(new CustomEvent('sic', { detail: { type, ...data } }));
 export const pick = a => a[Math.random() * a.length | 0];
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 

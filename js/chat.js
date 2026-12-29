@@ -1,6 +1,6 @@
 // A chatroom of bots. They run short scenes with each other, ask you things, and answer you.
 // brain.js works out what you said and how to react. If the offline AI is already loaded, it answers factual questions.
-import { $, el, pick, store } from './util.js';
+import { $, el, pick, store, emit } from './util.js';
 import { engine } from './ai.js';
 import { gameNames, bestScores } from './arcade.js';
 import { understand, clean, keyword, RECALL } from './brain.js';
@@ -318,7 +318,7 @@ export function initChat() {
     if (ask?.quiz) {
       const n = msg.replace(/(\d),(?=\d{3})/g, '$1').match(/^\D*(-?\d+(?:\.\d+)?)\D*$/);
       if (n || /\b(idk|dont know|don't know|give up|no idea|tell me|skip)\b/i.test(msg)) {
-        const right = n && +n[1] === ask.quiz.value; lastMath = { ...ask.quiz, at: Date.now() };
+        const right = n && +n[1] === ask.quiz.value; lastMath = { ...ask.quiz, at: Date.now() }; if (right) emit('quiz');
         return sayMath(right ? [`Theo: ${pick(['correct', 'yep, that\'s it', 'exactly right', 'got it'])}. ${ask.quiz.q} = ${show(ask.quiz.value)}`, fresh(['Sol: LETS GO', 'Maya: ok that was quick', 'Pip: you\'re so good at this', 'Rex: I got 4 again', 'Juno: gold star'])]
           : [`Theo: ${n ? 'not quite, it\'s' : 'no worries, it\'s'} ${show(ask.quiz.value)}. ${ask.quiz.q} = ${show(ask.quiz.value)}`, fresh(['Sol: next one is yours', 'Maya: rematch. say "quiz me"', 'Rex: I would have said Tuesday'])]);
       }

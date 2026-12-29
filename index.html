@@ -7,9 +7,11 @@
 <meta name="description" content="150 games, handy tools, a proxy launcher, an offline AI and a bot chatroom.">
 <meta name="theme-color" content="#10211c">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23173029'/><path d='M22 10c-2-3-11-3-11 1.5s11 3 11 7.5-9 5-12 1.5' fill='none' stroke='%23ffd95a' stroke-width='3.5' stroke-linecap='round'/></svg>">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=10">
-<script src="js/prefs.js?v=10"></script>
+<link rel="stylesheet" href="css/style.css?v=11">
+<script src="js/prefs.js?v=11"></script>
 </head>
 <body data-tab="games">
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -32,6 +34,7 @@
     <button role="tab" id="t-chat" aria-controls="chat">Chat</button>
     <button role="tab" id="t-settings" aria-controls="settings">Settings</button>
   </nav>
+  <div class="quick"><button id="findbtn" class="btn" title="Ctrl+K">Search</button><button id="lvl" class="btn">Level 1</button></div>
 </header>
 
 <main>
@@ -114,8 +117,16 @@
   <section id="settings" role="tabpanel" aria-labelledby="t-settings" hidden></section>
 </main>
 
+<dialog id="find" aria-label="Search everything">
+  <input id="findin" type="text" role="combobox" aria-expanded="true" aria-controls="findlist" aria-label="Search everything" autocomplete="off" spellcheck="false" placeholder="Games, tools, proxies, themes, or math">
+  <ul id="findlist" role="listbox" aria-label="Results"></ul>
+  <p id="findnone" class="muted" hidden>Nothing matches that.</p>
+</dialog>
+<dialog id="me" aria-label="Your progress"><div id="mebody"></div><form method="dialog"><button class="btn main">Close</button></form></dialog>
+<div id="toast" role="status"></div>
+
 <footer class="muted">Game icons: Twemoji, CC BY 4.0. AI: SmolLM2, Apache 2.0, running on llama.cpp.</footer>
 <script defer src="js/games.js"></script>
-<script type="module" src="js/main.js?v=10"></script>
+<script type="module" src="js/main.js?v=11"></script>
 </body>
 </html>

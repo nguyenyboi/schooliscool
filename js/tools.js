@@ -1,4 +1,5 @@
 import { el, store, calc } from './util.js';
+import { initTools2 } from './tools2.js';
 
 export function initTools(root) {
   const tool = (title, html) => { const d = el('section', { className: 'tool', innerHTML: `<h2>${title}</h2>${html}` }); root.append(d); return [s => d.querySelector(s), s => [...d.querySelectorAll(s)]]; };
@@ -98,4 +99,5 @@ export function initTools(root) {
       else o.append("This file type can't be previewed.");
     };
   }
+  initTools2(tool);
 }

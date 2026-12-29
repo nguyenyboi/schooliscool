@@ -1,5 +1,7 @@
 import { $, el } from './util.js';
 
+export const THEMES = { chalk: 'Chalkboard green', midnight: 'Midnight blue', plum: 'Plum', black: 'Black', ocean: 'Deep ocean', ember: 'Ember', arcade: 'Arcade night', coffee: 'Coffee', slate: 'Slate' };
+
 export function initSettings(root) {
   const group = (title, ...rows) => root.append(el('section', { className: 'tool' }, el('h2', { textContent: title }), ...rows));
   const row = (label, input, hint) => el('label', { className: 'setting' }, el('span', { textContent: label }), input, ...(hint ? [el('small', { className: 'muted', textContent: hint })] : []));
@@ -42,7 +44,7 @@ export function initSettings(root) {
   color.setAttribute('aria-label', 'Your color');
   const own = el('input', { type: 'checkbox', onchange: () => save({ accent: own.checked ? color.value : '' }) });
   syncs.push(() => { own.checked = !!prefs.accent; color.value = prefs.accent || '#ffd95a'; });
-  group('Look', row('Theme', select('theme', { chalk: 'Chalkboard green', midnight: 'Midnight blue', plum: 'Plum', black: 'Black' })),
+  group('Look', row('Theme', select('theme', THEMES)),
     el('div', { className: 'row' }, el('label', { className: 'switch' }, own, el('span', { textContent: 'Use one color for every tab' })), color),
     toggle('doodles', 'Moving background'), toggle('motion', 'Smooth animations', 'Turning these off helps on slow computers.'));
 
@@ -59,9 +61,32 @@ export function initSettings(root) {
     b.onclick = () => { if (armed) { calm(); run(); } else { b.textContent = sure; armed = setTimeout(calm, 4000); } };
     return b;
   };
+  const load = el('input', { type: 'file', accept: '.json,application/json', hidden: true }), saveNote = el('p', { className: 'muted' }); saveNote.setAttribute('role', 'status');
+  load.onchange = async () => {
+    try {
+      const file = load.files[0]; load.value = ''; if (!file) return;
+      const { schoolIsCool, data } = JSON.parse(await file.text()); if (schoolIsCool !== 1 || typeof data !== 'object' || !data) throw 0;
+      const good = Object.entries(data).filter(([k, v]) => /^sic_[a-z]+$/.test(k) && typeof v === 'string' && (JSON.parse(v), true)); if (!good.length) throw 0;
+      good.forEach(([k, v]) => localStorage.setItem(k, v)); location.reload();
+    } catch { saveNote.textContent = "That file isn't a School Is Cool save."; }
+  };
+  group('Your save', el('p', { className: 'muted', textContent: 'Move your scores, level, notes and settings to another computer.' }),
+    el('button', { type: 'button', className: 'btn', textContent: 'Download my save', onclick: () => {
+      const data = Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('sic_')).map(k => [k, localStorage.getItem(k)])), url = URL.createObjectURL(new Blob([JSON.stringify({ schoolIsCool: 1, data })], { type: 'application/json' }));
+      el('a', { href: url, download: 'school-is-cool-save.json' }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000); saveNote.textContent = 'Saved to your downloads.';
+    } }),
+    el('button', { type: 'button', className: 'btn', textContent: 'Load a save (replaces what is here)', onclick: () => load.click() }), load, saveNote);
+
+  // ---- Install as an app ----
+  let prompt = null; const install = el('button', { type: 'button', className: 'btn main', textContent: 'Install', hidden: true }), how = el('p', { className: 'muted', textContent: matchMedia('(display-mode: standalone)').matches ? "You're using the app right now." : "Use your browser's menu and choose Install or Add to Home Screen. Some school computers block this." });
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; install.hidden = false; how.textContent = 'Opens in its own window and still works offline.'; });
+  addEventListener('appinstalled', () => { install.hidden = true; how.textContent = 'Installed.'; });
+  install.onclick = async () => { await prompt?.prompt(); prompt = null; install.hidden = true; };
+  group('Install as an app', how, install);
+
   group('Reset', el('p', { className: 'muted', textContent: 'Everything is saved in this browser only.' }),
     twice('Reset settings', 'Tap again to reset settings', () => { prefs.reset(); sync(); said.textContent = 'Settings are back to default.'; }),
-    twice('Delete scores, favorites and notes', 'Tap again to delete them', () => {
+    twice('Delete scores, levels and notes', 'Tap again to delete them', () => {
       try { Object.keys(localStorage).filter(k => k.startsWith('sic_') && k !== 'sic_prefs').forEach(k => localStorage.removeItem(k)); } catch {}
       location.reload();
     }),
@@ -72,4 +97,5 @@ export function initSettings(root) {
 
   const sync = () => syncs.forEach(f => f());
   sync();
+  return { show: sync }; // search can change the theme too
 }

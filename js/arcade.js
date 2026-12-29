@@ -1,6 +1,6 @@
 // Game browser and player. The games themselves live in games.js as shared globals
 // (G, game, score, over, px, py, held, down, raf, text, DIR), which this module drives.
-import { $, el, store, pick } from './util.js';
+import { $, el, store, pick, emit } from './util.js';
 
 const best = (n, v) => { const b = store.get('best', {}); if (v > (b[n] || 0)) { b[n] = v; store.set('best', b); } return b[n] || 0; };
 export const bestScores = () => store.get('best', {});
@@ -45,7 +45,7 @@ export function initGames(onPlaying) {
     const [n, , , how, make] = G[i];
     index = i; score = 0; over = false; px = 200; py = 0; held = {}; down = null; game = make(); setPause(false);
     recent = [n, ...recent.filter(r => r !== n)].slice(0, 30); store.set('recent', recent);
-    $('browse').hidden = true; $('play').hidden = false; $('name').textContent = n; $('how').textContent = how; onPlaying(true); scrollTo(0, 0);
+    $('browse').hidden = true; $('play').hidden = false; $('name').textContent = n; $('how').textContent = how; onPlaying(true); scrollTo(0, 0); emit('play', { name: n });
     let last = performance.now(), acc = 0;
     const loop = now => {
       raf = requestAnimationFrame(loop);
@@ -53,7 +53,7 @@ export function initGames(onPlaying) {
       while (acc >= 16.6) {
         acc -= 16.6; if (over) continue;
         ctx.clearRect(0, 0, 400, 500); game.u();
-        if (over) { best(n, score); ctx.fillStyle = '#0b1814cc'; ctx.fillRect(0, 185, 400, 125); text('Game over', 200, 230, 44); text('Press Restart or R', 200, 280, 22); }
+        if (over) { const record = score > best(n, 0); best(n, score); emit('round', { name: n, score, record }); ctx.fillStyle = '#0b1814cc'; ctx.fillRect(0, 185, 400, 125); text('Game over', 200, 230, 44); text('Press Restart or R', 200, 280, 22); }
       }
       $('info').textContent = paused ? 'Paused' : `Score ${score}   Best ${Math.max(score, best(n))}`;
     };
@@ -61,7 +61,7 @@ export function initGames(onPlaying) {
   }
   const stop = () => {
     if ($('play').hidden) return;
-    cancelAnimationFrame(raf); best(G[index][0], score); game = null;
+    cancelAnimationFrame(raf); const name = G[index][0]; if (!over && score > best(name, 0)) emit('round', { name, score, record: true }); best(name, score); game = null;
     if (document.fullscreenElement) document.exitFullscreen();
     $('play').hidden = true; $('browse').hidden = false; onPlaying(false); apply();
   };
@@ -83,7 +83,7 @@ export function initGames(onPlaying) {
   });
   addEventListener('pointercancel', () => { held.touch = 0; down = null; });
   addEventListener('keydown', e => {
-    if (!game || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('nav')) return;
+    if (!game || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('nav,dialog,.quick')) return;
     const onButton = e.target.tagName === 'BUTTON', k = e.key;
     if (k === ' ' && onButton) return;
     if (DIR[k] || k === ' ') e.preventDefault();
@@ -95,5 +95,6 @@ export function initGames(onPlaying) {
   });
   addEventListener('keyup', e => { held[e.key] = 0; });
   addEventListener('blur', () => { held = {}; });
-  return { hide: stop };
+  addEventListener('sic', e => { if (e.detail.type === 'pause' && game && !over) setPause(true); });
+  return { hide: stop, start: n => start(G.findIndex(g => g[0] === n)), surprise: () => start(pick(cards).i) };
 }

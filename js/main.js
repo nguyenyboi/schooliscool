@@ -6,6 +6,8 @@ import { initProxies } from './proxies.js';
 import { initAI } from './ai.js';
 import { initChat } from './chat.js';
 import { initSettings } from './settings.js';
+import { initLevel } from './level.js';
+import { initSearch } from './search.js';
 
 // ---- Loading screen: exactly 10 seconds, in random bursts and crawls ----
 const LOAD_MS = 10000;
@@ -78,6 +80,8 @@ prefs.apply();
 startBackground($('bg')); prefs.loading ? loader() : $('loader').remove();
 hooks.games = initGames(playing => background.paused = playing);
 initTools($('tools')); initProxies();
-hooks.ai = initAI(); hooks.chat = initChat(); initSettings($('settings'));
+hooks.ai = initAI(); hooks.chat = initChat(); hooks.settings = initSettings($('settings'));
+const play = name => { show('games'); hooks.games.start(name); };
+initLevel(play); initSearch({ show, play, surprise: () => { show('games'); hooks.games.surprise(); } });
 show(fromHash() || prefs.start);
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
