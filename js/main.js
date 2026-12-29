@@ -1,4 +1,4 @@
-import { $, calm } from './util.js';
+import { $, el, calm } from './util.js';
 import { startBackground } from './background.js';
 import { initGames } from './arcade.js';
 import { initTools } from './tools.js';
@@ -9,31 +9,44 @@ import { initSettings } from './settings.js';
 import { initLevel } from './level.js';
 import { initSearch } from './search.js';
 
-// ---- Loading screen: exactly 10 seconds, in random bursts and crawls ----
-const LOAD_MS = 10000;
+// ---- Loading screen ----
+// Goes through these files one at a time. Each takes 3 to 10 seconds, in random bursts and crawls,
+// and is only checked off once it has really loaded. Add or remove lines to make it longer or shorter.
+const FILES = [
+  ['css/style.css', 'Picking out the chalk colors'], ['fonts/cabin-sketch.woff2', 'Practicing the handwriting'], ['js/background.js', 'Waking up the background'],
+  ['js/games.js', 'Stacking 150 games'], ['js/arcade.js', 'Plugging in the arcade'], ['js/tools.js', 'Finding the calculator'], ['js/links.js', 'Sorting the proxies'],
+  ['js/ai.js', 'Passing notes to the AI'], ['js/chat.js', 'Waking up the chat bots'], ['js/main.js', 'Ringing the bell'],
+];
+const SECONDS = [3, 10];
 function loader() {
-  const box = $('loader'), bar = box.querySelector('.track'), rest = [...document.body.children].filter(e => e !== box);
-  const n = 10, times = [0], vals = [0];
-  for (let i = 0, fast = Math.random() < .5; i < n; i++, fast = !fast) {
-    times.push(times[i] + (fast ? .4 + Math.random() * .4 : 1 + Math.random()));
-    vals.push(vals[i] + (fast ? 3 + Math.random() * 3 : .25 + Math.random() * .5));
-  }
-  const at = p => { const t = p * times[n]; let i = 1; while (times[i] < t && i < n) i++; return (vals[i - 1] + (vals[i] - vals[i - 1]) * (t - times[i - 1]) / (times[i] - times[i - 1])) / vals[n]; };
-  const tips = ['Sharpening the chalk', 'Waking up the chat bots', 'Stacking 150 games', 'Finding the calculator', 'Passing notes to the AI', 'Wiping the board'];
-  const t0 = performance.now(); let done = false;
-  rest.forEach(e => e.inert = true);
+  const box = $('loader'), bar = box.querySelector('.track'), list = $('files'), rest = [...document.body.children].filter(e => e !== box);
+  let done = false; rest.forEach(e => e.inert = true);
   const finish = () => {
     if (done) return; done = true;
     box.classList.add('done'); rest.forEach(e => e.inert = false); setTimeout(() => box.remove(), 600);
   };
-  const step = () => {
-    if (done) return;
-    const p = Math.min(1, (performance.now() - t0) / LOAD_MS), v = at(p), pct = Math.floor(v * 100 + 1e-6);
-    bar.style.setProperty('--p', v); bar.setAttribute('aria-valuenow', pct);
-    $('pct').textContent = pct + '%'; $('tip').textContent = tips[Math.min(tips.length - 1, p * tips.length | 0)];
-    p < 1 ? requestAnimationFrame(step) : finish();
+  const set = v => { const pct = Math.floor(v * 100 + 1e-6); bar.style.setProperty('--p', v); bar.setAttribute('aria-valuenow', pct); $('pct').textContent = pct + '%'; };
+  // A curve from 0 to 1 that alternates between fast and slow stretches.
+  const curve = () => {
+    const n = 6, t = [0], v = [0];
+    for (let i = 0, fast = Math.random() < .5; i < n; i++, fast = !fast) { t.push(t[i] + (fast ? .4 + Math.random() * .4 : 1 + Math.random())); v.push(v[i] + (fast ? 3 + Math.random() * 3 : .25 + Math.random() * .5)); }
+    return p => { const x = p * t[n]; let i = 1; while (t[i] < x && i < n) i++; return (v[i - 1] + (v[i] - v[i - 1]) * (x - t[i - 1]) / (t[i] - t[i - 1])) / v[n]; };
   };
-  $('skip').onclick = finish; step();
+  const one = ([file, tip], i) => new Promise(next => {
+    const mark = el('b'), row = el('li', {}, mark, el('span', { textContent: file })), at = curve(), ms = (SECONDS[0] + Math.random() * (SECONDS[1] - SECONDS[0])) * 1000, t0 = performance.now();
+    let state = ''; list.append(row); $('tip').textContent = tip;
+    fetch(file).then(async r => { if (!r.ok) throw 0; await r.arrayBuffer(); state = 'ok'; }).catch(() => state = 'bad');
+    const step = () => {
+      if (done) return;
+      const p = Math.min(1, (performance.now() - t0) / ms);
+      set((i + (state ? at(p) : Math.min(.95, at(p)))) / FILES.length); // waits near the end if the file is slow
+      if (p < 1 || !state) return requestAnimationFrame(step);
+      row.className = state; mark.textContent = state === 'ok' ? '✓' : '✗'; mark.setAttribute('aria-label', state === 'ok' ? 'Loaded' : "Couldn't load"); next();
+    };
+    step();
+  });
+  $('skip').onclick = finish;
+  (async () => { for (const [i, f] of FILES.entries()) await one(f, i); await new Promise(r => setTimeout(r, 500)); finish(); })();
 }
 
 // ---- Tabs ----

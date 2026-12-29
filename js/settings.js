@@ -53,7 +53,7 @@ export function initSettings(root) {
     row('Background', background, calm.matches ? 'Your device asks for less motion, so it stays still until you pick one.' : ''), toggle('motion', 'Smooth animations', 'Turning these off helps on slow computers.'));
 
   // ---- Opening ----
-  group('When the site opens', toggle('loading', 'Show the loading screen'), row('Start on', select('start', { games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat' })));
+  group('When the site opens', toggle('loading', 'Show the loading screen', 'It takes about a minute, but you can always skip it.'), row('Start on', select('start', { games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat' })));
 
   // ---- Chat ----
   group('Chat', row('Bots talking on their own', select('chatter', { normal: 'A lot', quiet: 'Now and then', off: 'Only when I talk' })));
