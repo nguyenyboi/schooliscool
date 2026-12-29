@@ -21,7 +21,7 @@
     document.querySelectorAll('.logo').forEach(e => {
       const [first, ...rest] = (prefs.name || 'School Is Cool').split(' '), span = document.createElement('span');
       span.textContent = rest.join(' '); e.replaceChildren();
-      if (prefs.logo) { const im = new Image(); im.alt = ''; im.onerror = () => im.remove(); im.src = prefs.logo; e.append(im); }
+      if (prefs.logo) { const im = new Image(); im.alt = ''; im.referrerPolicy = 'no-referrer'; im.onerror = () => im.remove(); im.src = prefs.logo; e.append(im); }
       e.append(first + ' ', span);
     });
   }]);

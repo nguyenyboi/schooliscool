@@ -12,20 +12,30 @@ export function initSettings(root) {
   const logo = el('input', { type: 'text', placeholder: 'Leave blank for the default', autocomplete: 'off', spellcheck: false }), note = el('p', { className: 'muted' });
   note.setAttribute('role', 'status');
   let attempt = 0;
+  // Accept links pasted without https://, and Google Images result pages (the real picture is inside the link).
+  const tidy = text => {
+    let link = text.trim().replace(/^["'<]+|["'>]+$/g, '');
+    if (/^\/\//.test(link)) link = 'https:' + link;
+    else if (/^http:\/\//i.test(link)) link = link.replace(/^http:/i, 'https:');
+    else if (/^[\w-]+(\.[\w-]+)+\//.test(link)) link = 'https://' + link;
+    try { const u = new URL(link), inner = /(^|\.)google\./.test(u.hostname) && u.searchParams.get('imgurl'); if (inner) link = inner.replace(/^http:/i, 'https:'); } catch {}
+    return link;
+  };
   logo.oninput = () => {
-    const link = logo.value.trim(), mine = ++attempt;
+    const link = tidy(logo.value), mine = ++attempt;
     if (!link) { save({ logo: '' }); note.textContent = 'Using the default logo.'; return; }
+    if (/^(https:\/\/)?[\w-]+(\.[\w-]+)+\/?$/i.test(link)) { note.textContent = "That's only the website. Paste the whole link to the picture."; return; }
     if (!/^(https:\/\/|data:)/i.test(link)) { note.textContent = 'The link has to start with https:// or data:'; return; }
     if (link.length > 2e6) { note.textContent = 'That picture is too big. Try a smaller one.'; return; }
     note.textContent = 'Checking the picture…';
-    const im = new Image();
+    const im = new Image(); im.referrerPolicy = 'no-referrer';
     im.onload = () => { if (mine !== attempt) return; save({ logo: link }); note.textContent = 'Logo changed.'; };
     im.onerror = () => { if (mine === attempt) note.textContent = "That link didn't load as a picture. Make sure it points straight to an image."; };
     im.src = link;
   };
   const name = el('input', { type: 'text', maxLength: 40, placeholder: 'School Is Cool', autocomplete: 'off', oninput: () => save({ name: name.value.trim() }) });
   syncs.push(() => { logo.value = prefs.logo; name.value = prefs.name; note.textContent = ''; });
-  group('Logo and name', row('Logo link', logo, 'Paste an image link or a data: link. It also becomes the browser tab icon.'), note, row('Site name', name, 'Shown at the top and in the browser tab.'));
+  group('Logo and name', row('Logo link', logo, 'Paste an image link (Google Images ones work) or a data: link. It also becomes the browser tab icon.'), note, row('Site name', name, 'Shown at the top and in the browser tab.'));
 
   // ---- Look ----
   const color = el('input', { type: 'color', oninput: () => { own.checked = true; save({ accent: color.value }); } });
