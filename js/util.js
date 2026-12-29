@@ -6,6 +6,16 @@ export const store = {
 export const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 // Tell the rest of the site something happened (see level.js).
 export const emit = (type, data = {}) => dispatchEvent(new CustomEvent('sic', { detail: { type, ...data } }));
+// What the visitor is using, worked out from what the browser says about itself.
+export function device(ua = navigator.userAgent, platform = navigator.userAgentData?.platform || '', touch = navigator.maxTouchPoints) {
+  const all = `${ua} ${platform}`, is = re => re.test(all);
+  if (is(/Xbox/i)) return 'Xbox'; if (is(/PlayStation/i)) return 'PlayStation'; if (is(/Nintendo/i)) return 'Nintendo';
+  if (is(/CrOS|Chrome ?OS|Chromium OS/i)) return 'ChromeOS'; if (is(/iPhone|iPod/)) return 'iPhone';
+  if (is(/iPad/) || is(/Macintosh/) && touch > 1) return 'iPad'; // iPads pretend to be Macs, but Macs have no touchscreen
+  if (is(/Tizen|Web0S|SmartTV|SMART-TV|AppleTV|GoogleTV|Android TV/i)) return 'Smart TV'; if (is(/Android/)) return 'Android';
+  if (is(/Windows/)) return 'Windows'; if (is(/Mac/)) return 'Mac'; if (is(/Linux|X11/)) return 'Linux';
+  return 'Unknown device';
+}
 export const pick = a => a[Math.random() * a.length | 0];
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 

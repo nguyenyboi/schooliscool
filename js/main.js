@@ -1,4 +1,4 @@
-import { $, el, calm } from './util.js';
+import { $, el, calm, device } from './util.js';
 import { startBackground } from './background.js';
 import { initGames } from './arcade.js';
 import { initTools } from './tools.js';
@@ -90,7 +90,7 @@ names.forEach((n, i) => {
 addEventListener('popstate', () => show(fromHash() || 'games'));
 addEventListener('resize', movePill); document.fonts?.ready.then(movePill);
 
-prefs.apply();
+prefs.apply(); $('device').textContent = device();
 startBackground($('bg')); prefs.loading ? loader() : $('loader').remove();
 hooks.games = initGames();
 initTools($('tools')); initProxies();
