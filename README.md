@@ -19,6 +19,7 @@ Then open http://localhost:8000. Opening `index.html` directly from disk won't w
 | `js/search.js` | Search everything (Ctrl+K) |
 | `js/level.js` | Levels, daily challenges, streaks and achievements |
 | `js/graph.js` | Graphing calculator |
+| `js/safety.js` | Restrictions for the AI and chat: the word lists and rules |
 | `js/tools2.js` | Flashcards, to-do list, focus timer and more tools |
 | `manifest.webmanifest` | Lets people install the site as an app |
 | `js/background.js` | The 13 animated backgrounds |

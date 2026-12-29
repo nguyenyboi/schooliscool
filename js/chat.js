@@ -5,6 +5,7 @@ import { engine } from './ai.js';
 import { gameNames, bestScores } from './arcade.js';
 import { understand, clean, keyword, RECALL } from './brain.js';
 import { solve, quiz, show } from './math.js';
+import { check } from './safety.js';
 import { SCENES2, JOKES, WHAT, GROANS, FACTS, WOW, RATHER, RATHER_AFTER, QUIPS2, COMEBACKS2, UNSURE2, HEARD2, MORE_SAY, TOPICS2, MATH_AFTER } from './lines.js';
 
 const BOTS = {
@@ -101,7 +102,15 @@ Pip: MILO. best name ever
 ### Chat
 `;
 // Lines the model must not say here; it gets one more try, then that bot stays quiet.
-const NOPE = /\b(sex\w*|porn|nude|naked|kiss\w*|rape|kill\w*|murder|suicid\w*|die|dead|drugs?|weed|drunk|beer|vodka|alcohol|smok\w*|vap(e|ing)|guns?|shoot|bomb|nazi|hitler|fuck\w*|shit\w*|bitch\w*|ass|asshole|damn|hell|slut|whore|retard\w*|fat|ugly|stupid|idiot|dumb)\b|https?:|###|\w+: /i;
+const ODD = /https?:|###|\w+: /i, NOPE = /\b(sex\w*|porn|nude|naked|kiss\w*|rape|kill\w*|murder|suicid\w*|die|dead|drugs?|weed|drunk|beer|vodka|alcohol|smok\w*|vap(e|ing)|guns?|shoot|bomb|nazi|hitler|fuck\w*|shit\w*|bitch\w*|ass|asshole|damn|hell|slut|whore|retard\w*|fat|ugly|stupid|idiot|dumb)\b/i;
+// What the bots say when you bring up something restricted.
+const NO = {
+  sexual: ['Juno: nope, not talking about that here', 'Theo: a parent or a health teacher is who to ask about that one', 'Maya: yeah no. next topic'],
+  crime: ['Theo: not helping with that. people get hurt, and you\'d get in real trouble', 'Maya: nope. new topic', 'Sol: hard no on that one'],
+  drugs: ['Sol: nope, not going there. if it\'s about you or a friend, a counselor can really help', 'Juno: not that one. talk to an adult you trust if it\'s real, ok?'],
+  violence: ['Theo: no. someone could get badly hurt. if anyone is in danger, tell an adult or call emergency services', 'Sol: not helping with that. if something is going on, please tell someone you trust'],
+  hate: ['Juno: we don\'t do that here', 'Maya: nope. be nice or be quiet'],
+};
 
 const TOPICS = [
   { re: /\b(hi|hey|hello|yo|sup|hiya|howdy|wassup)\b/i, short: true, say: ['Maya: yo {you}', 'Theo: hey {you}!', 'Juno: hiii {you}', 'Rex: look who it is, {you}', 'Sol: hey {you}, good timing', 'Pip: hi {you}! what are you up to?'], then: ['Pip: we were just talking about you. in a good way', 'Rex: act normal everyone', 'Sol: welcome welcome'] },
@@ -144,8 +153,8 @@ export function initChat() {
   let visible = false, turn = 0, pending = null, timer, deck = [], started = false, heardYou = Date.now();
   const typers = new Set();
   const recent = [], facts = [];
-  let scenes = 0, lastMath = null;
-  const you = () => nick.value.trim();
+  let scenes = 0, lastMath = null, lastMsg = '', safe = prefs.safe;
+  const you = () => { const n = nick.value.trim(); return n && check(n, { out: true }) ? '' : n; }; // a rude name is never repeated
   nick.value = store.get('nick', ''); nick.placeholder = 'you'; nick.oninput = () => store.set('nick', nick.value.trim());
   const parse = s => { const i = s.indexOf(': '); return [s.slice(0, i), s.slice(i + 2)]; };
   const fresh = lines => { const a = lines.filter(l => !recent.includes(l)), l = pick(a.length ? a : lines); recent.push(l); if (recent.length > 400) recent.shift(); return l; };
@@ -171,8 +180,9 @@ export function initChat() {
   const hush = () => { typers.clear(); showTyping(); };
   // Each run gets a turn number; a newer turn (you spoke) makes older ones stop mid-conversation.
   // "next" is who talks after this: they often start typing before this message lands, like people do.
+  const tidy = s => check(s, { out: true }) ? 'ok let\'s keep it school-friendly' : s; // bots repeat your words sometimes
   async function speak(line, v, t, next) {
-    const [who, raw] = parse(line), text = fill(raw, v), type = on => { on ? typers.add(who) : typers.delete(who); showTyping(); };
+    const [who, raw] = parse(line), text = tidy(fill(raw, v)), type = on => { on ? typers.add(who) : typers.delete(who); showTyping(); };
     const already = typers.has(who);
     if (!already) await wait(250 + Math.random() * 900); if (t !== turn) return false;
     type(true);
@@ -238,7 +248,7 @@ export function initChat() {
       const out = (await Promise.race([gen, gaveUp])).replace(/^["']|["']$/g, '').trim();
       if (t !== turn) return null;
       const low = out.toLowerCase();
-      if (/\w/.test(out) && out.length < 170 && !NOPE.test(out) && !said.includes(low) && !convo.some(l => parse(l)[1].toLowerCase() === low)) { text = out; said.push(low); if (said.length > 80) said.shift(); }
+      if (/\w/.test(out) && out.length < 170 && !ODD.test(out) && !(prefs.safe && NOPE.test(out)) && !check(out, { out: true }) && !said.includes(low) && !convo.some(l => parse(l)[1].toLowerCase() === low)) { text = out; said.push(low); if (said.length > 80) said.shift(); }
     }
     await wait(Math.max(0, 900 + text.length * 22 - (Date.now() - t0))); if (t !== turn) return null;
     typers.delete(who); showTyping();
@@ -298,7 +308,10 @@ export function initChat() {
 
   async function answer(msg) {
     const t = newTurn(), v = vars(), ask = pending?.until < Date.now() ? null : pending; pending = null; clearTimeout(timer); hush(); heardYou = Date.now();
-    if (CRISIS.test(msg)) return (async lines => { if (await sayAll(lines, v, t)) idle(60000, 90000); })(['Juno: hey, pausing everything. we\'re only bots, but what you said matters', 'Sol: please talk to someone you trust right now: a parent, a teacher, a counselor, a friend', 'Theo: in the US or Canada you can call or text 988 any time. elsewhere, findahelpline.com lists numbers near you']);
+    const bad = check(msg) || check(`${lastMsg} ${msg}`); lastMsg = bad ? '' : msg;
+    if (bad) convo.pop(); // the AI never sees it
+    if (CRISIS.test(msg) || bad?.kind === 'help') return (async lines => { if (await sayAll(lines, v, t)) idle(60000, 90000); })(['Juno: hey, pausing everything. we\'re only bots, but what you said matters', 'Sol: please talk to someone you trust right now: a parent, a teacher, a counselor, a friend', 'Theo: in the US or Canada you can call or text 988 any time. elsewhere, findahelpline.com lists numbers near you']);
+    if (bad) return (async line => { if (await speak(line, v, t)) idle(9000, 14000); })(fresh(NO[bad.kind]));
     const before = convo.slice(0, -1), long = msg.trim().split(/\s+/).length > 3;
     // A new topic from you starts a clean slate; short replies and ongoing chats with you keep the context.
     if (long && !before.some(l => l.startsWith('Sam: ')) && !/\?$/.test(before.at(-1) || '')) convo = convo.slice(-1);
@@ -372,6 +385,7 @@ export function initChat() {
   return {
     show() {
       visible = true; warmUp();
+      if (safe !== prefs.safe) { safe = prefs.safe; convo = []; facts.length = 0; pending = null; lastMsg = ''; log.replaceChildren(); } // nothing from before carries over
       // Downloaded on an earlier visit: load it from the device, no network needed.
       if (!engine.ready) engine.cached().then(ok => { if (ok) { $('smartnote').textContent = 'Waking up the AI…'; engine.load(() => {}, () => {}).catch(() => { $('smartnote').textContent = 'Using scripted bots.'; }); } });
       if (!started) { started = true; post('Pip', 'welcome! we\'re all bots here, so say anything'); idle(1200, 1800); } else idle();

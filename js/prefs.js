@@ -1,12 +1,13 @@
 // Your settings. A plain script in <head> so the name, icon and colors are right before anything is drawn.
 (() => {
   const KEY = 'sic_prefs', root = document.documentElement;
-  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', bg: '', motion: true, loading: true, start: 'games', chatter: 'normal' };
+  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', bg: '', motion: true, loading: true, start: 'games', chatter: 'normal', safe: true };
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
   if (saved.doodles === false && !saved.bg) saved.bg = 'none'; // older versions had an on/off switch
   delete saved.doodles;
   let icon = document.querySelector('link[rel=icon]'), defaultIcon = icon.href, defaultTitle = document.title;
   const prefs = window.prefs = { ...DEFAULTS, ...saved };
+  prefs.safe = saved.safe !== false; // restrictions for the AI and chat
   const secret = v => Object.defineProperty(prefs, v[0], { value: v[1], enumerable: false });
 
   secret(['apply', () => {

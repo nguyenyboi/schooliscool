@@ -55,6 +55,24 @@ export function initSettings(root) {
   // ---- Opening ----
   group('When the site opens', toggle('loading', 'Show the loading screen', 'It takes about 20 seconds, and you can always skip it.'), row('Start on', select('start', { games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat' })));
 
+  // ---- Restrictions ----
+  const box = el('dialog', { className: 'sure' }), title = el('h2', { id: 'suretitle' }), words = el('p'), buttons = el('div', { className: 'bar' }); box.append(title, words, buttons); box.setAttribute('aria-labelledby', 'suretitle'); document.body.append(box);
+  // Resolves true only if "yes" is pressed. Escape and "no" both mean no.
+  const sure = (head, body, yes, no, flip) => new Promise(done => {
+    let ok = false; const y = el('button', { type: 'button', className: 'btn', textContent: yes, onclick: () => { ok = true; box.close(); } }), n = el('button', { type: 'button', className: 'btn main', textContent: no, onclick: () => box.close() });
+    title.textContent = head; words.textContent = body; buttons.replaceChildren(...(flip ? [y, n] : [n, y])); // swapped the second time, so a double click can't rush through both
+    box.onclose = () => done(ok); box.showModal(); n.focus();
+  });
+  const guard = el('input', { type: 'checkbox', onchange: async () => {
+    if (guard.checked) { save({ safe: true }); return; }
+    guard.checked = true; // stays on until both questions are answered
+    if (await sure('Turn off restrictions?', 'The AI and the chat bots will be allowed to swear and to answer questions about things like crime, drugs and sex.', 'Continue', 'Keep them on')
+      && await sure('Are you really sure?', "Answers may be inappropriate or wrong, and anyone who uses this browser will see them. If this isn't your own computer, keep restrictions on.", 'Yes, turn them off', 'No, keep them on', true)) save({ safe: false });
+    sync();
+  } });
+  syncs.push(() => guard.checked = prefs.safe);
+  group('Restrictions', el('label', { className: 'switch' }, guard, el('span', {}, 'Restrict the AI and chat', el('small', { className: 'muted', textContent: 'Blocks sexual, violent, illegal and hateful topics. The most dangerous and explicit ones stay blocked even when this is off.' }))));
+
   // ---- Chat ----
   group('Chat', row('Bots talking on their own', select('chatter', { normal: 'A lot', quiet: 'Now and then', off: 'Only when I talk' })));
 
@@ -71,7 +89,8 @@ export function initSettings(root) {
       const file = load.files[0]; load.value = ''; if (!file) return;
       const { schoolIsCool, data } = JSON.parse(await file.text()); if (schoolIsCool !== 1 || typeof data !== 'object' || !data) throw 0;
       const good = Object.entries(data).filter(([k, v]) => /^sic_[a-z]+$/.test(k) && typeof v === 'string' && (JSON.parse(v), true)); if (!good.length) throw 0;
-      good.forEach(([k, v]) => localStorage.setItem(k, v)); location.reload();
+      // A save can't switch restrictions off, since that needs both confirmations.
+      good.forEach(([k, v]) => localStorage.setItem(k, k === 'sic_prefs' ? JSON.stringify({ ...JSON.parse(v), safe: prefs.safe }) : v)); location.reload();
     } catch { saveNote.textContent = "That file isn't a School Is Cool save."; }
   };
   group('Your save', el('p', { className: 'muted', textContent: 'Move your scores, level, notes and settings to another computer.' }),

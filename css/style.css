@@ -62,6 +62,7 @@ main,.quick,dialog{font-variant-numeric:tabular-nums}
 .quick{display:flex;gap:8px;flex:none}.quick .btn{padding:7px 14px}
 #lvl{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 32%,var(--panel)) calc(var(--p,0)*100%),var(--panel) 0)}
 dialog{color:var(--chalk);background:var(--panel);border:1.5px solid var(--line);border-radius:16px;padding:16px;width:min(620px,calc(100vw - 24px));max-height:min(720px,calc(100dvh - 40px));box-shadow:0 24px 60px #0009}
+.sure{width:min(440px,calc(100vw - 24px))}.sure p{margin:10px 0 16px;line-height:1.5}
 dialog::backdrop{background:#000a}
 dialog ul{list-style:none;margin:0;padding:0}
 #find{margin-top:9vh;overflow:hidden}#find[open]{display:flex;flex-direction:column;gap:10px;max-height:min(560px,80dvh)}

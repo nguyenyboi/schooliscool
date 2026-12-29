@@ -1,10 +1,11 @@
 // Offline AI: SmolLM2-360M-Instruct running in the browser through wllama (llama.cpp in WebAssembly).
 // The weights ship with the site in 45 MB parts (GitHub's limit is 100 MB per file) and are cached after the first download.
 import { $, el } from './util.js';
+import { check, REFUSALS, HELP } from './safety.js';
 
 const PARTS = [47185920, 47185920, 47185920, 47185920, 47185920, 34661024], TOTAL = PARTS.reduce((a, b) => a + b);
 const file = p => new URL('../' + p, import.meta.url).href;
-const SYSTEM = 'You are a friendly, helpful assistant for students. Answer clearly and briefly.';
+const SYSTEM = 'You are a friendly, helpful assistant for students. Answer clearly and briefly.', SCHOOL = ' Keep everything suitable for school.';
 let wllama, loading, queue = Promise.resolve();
 
 async function download(onProgress) {
@@ -74,10 +75,11 @@ const format = s => esc(s).split(/```\w*\n?/).map((p, i) => i % 2 ? `<pre><code>
 
 export function initAI() {
   const log = $('ailog'), input = $('aiin'), send = $('aisend'), state = $('aistate'), track = $('aitrack');
-  let history = [], ctl = null;
+  let history = [], ctl = null, last = '', safe = prefs.safe;
+  const refusal = bad => bad.kind === 'help' ? HELP : REFUSALS[bad.kind];
   const bubble = (text, me) => { const b = el('div', { className: 'b', textContent: text }); log.append(el('div', { className: 'msg' + (me ? ' me' : '') }, b)); log.scrollTop = log.scrollHeight; return b; };
   const welcome = () => {
-    log.replaceChildren(); history = [];
+    log.replaceChildren(); history = []; last = '';
     bubble("Hi! I'm a small AI that runs entirely on your device, so nothing you type leaves it. I'm good for quick explanations, ideas and rewording. I get facts and math wrong sometimes, so double-check anything important.");
     log.append(el('div', { className: 'sugs' }, ...['Explain photosynthesis simply', 'Give me 3 story ideas', 'Quiz me on World War 2'].map(t => el('button', { type: 'button', className: 'btn', textContent: t, onclick: () => ask(t) }))));
   };
@@ -97,16 +99,21 @@ export function initAI() {
   async function ask(text) {
     if (ctl || !(text = text.trim())) return;
     log.querySelector('.sugs')?.remove(); input.value = ''; input.style.height = '';
-    bubble(text, true); history.push({ role: 'user', content: text });
+    bubble(text, true);
+    // Checked with the message before it too, so a question can't be split in two. Blocked ones never reach the AI.
+    const bad = check(text) || check(`${last} ${text}`); last = bad ? '' : text;
+    if (bad) { bubble(refusal(bad)); return; }
+    history.push({ role: 'user', content: text });
     const mine = history, out = bubble('Thinking…'), c = ctl = new AbortController(); send.textContent = 'Stop';
     try {
-      await load(); if (!engine.ready) throw new Error('not loaded');
+      let wrong = null; await load(); if (!engine.ready) throw new Error('not loaded');
       // Keep the prompt inside the model's 2048-token window: newest messages first, about 4 characters a token.
       const keep = []; let room = 4800;
       for (const m of [...mine].reverse()) { const s = m.content.slice(-4800); room -= s.length; if (room < 0 && keep.length) break; keep.unshift({ ...m, content: s }); }
       if (keep[0].role === 'assistant') keep.shift();
-      const reply = await engine.reply([{ role: 'system', content: SYSTEM }, ...keep], { signal: c.signal, onText: t => { const end = log.scrollHeight - log.scrollTop - log.clientHeight < 60; out.innerHTML = format(t); if (end) log.scrollTop = log.scrollHeight; } });
-      if (reply) mine.push({ role: 'assistant', content: reply }); else { out.textContent = 'Stopped.'; mine.pop(); }
+      const reply = await engine.reply([{ role: 'system', content: SYSTEM + (prefs.safe ? SCHOOL : '') }, ...keep], { signal: c.signal, onText: t => { if (wrong ||= check(t, { out: true })) { out.textContent = refusal(wrong); c.abort(); return; } const end = log.scrollHeight - log.scrollTop - log.clientHeight < 60; out.innerHTML = format(t); if (end) log.scrollTop = log.scrollHeight; } });
+      if (wrong) { out.textContent = refusal(wrong); mine.pop(); last = ''; }
+      else if (reply) mine.push({ role: 'assistant', content: reply }); else { out.textContent = 'Stopped.'; mine.pop(); }
     } catch (e) { console.error(e); out.textContent = "That didn't work. Send it again, or start a new chat."; mine.pop(); }
     if (ctl === c) { ctl = null; send.textContent = 'Send'; }
   }
@@ -115,5 +122,6 @@ export function initAI() {
   input.oninput = () => { input.style.height = 'auto'; input.style.height = input.scrollHeight + 3 + 'px'; };
   $('ainew').onclick = () => { ctl?.abort(); ctl = null; send.textContent = 'Send'; welcome(); };
   welcome();
-  return { show: load };
+  // Switching restrictions on or off starts a new chat, so nothing from before carries over.
+  return { show() { if (safe !== prefs.safe) { safe = prefs.safe; $('ainew').click(); } return load(); } };
 }
