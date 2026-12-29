@@ -14,7 +14,7 @@ export function clean(s) {
 }
 // "my new bike today lol" -> "your new bike"
 function echo(s) {
-  s = s.replace(/[?!.,].*$/, '').replace(/( (today|yesterday|tonight|tomorrow|now|rn|lol|tho|though|too|so much|a lot|lately|recently|again|anymore|right now|this (week|morning|year)|next (week|month|year)|and|but|because|or|fr|bro))+$/, '').trim();
+  s = s.replace(/[?!.,].*$/, '').replace(/( (today|yesterday|tonight|tomorrow|now|rn|lol|tho|though|too|so much|a lot|lately|recently|again|anymore|more|better|the most|right now|this (week|morning|year)|next (week|month|year)|and|but|because|or|fr|bro))+$/, '').trim();
   const flip = { my: 'your', i: 'you', me: 'you', mine: 'yours', am: 'are', your: 'my', you: 'me', myself: 'yourself' };
   s = s.replace(/\b[a-z]+\b/g, w => Object.hasOwn(flip, w) ? flip[w] : w);
   return s && s.split(' ').length <= 6 && s.length < 45 ? s : null;
