@@ -10,14 +10,14 @@ import { initLevel } from './level.js';
 import { initSearch } from './search.js';
 
 // ---- Loading screen ----
-// Goes through these files one at a time. Each takes 3 to 10 seconds, in random bursts and crawls,
-// and is only checked off once it has really loaded. Add or remove lines to make it longer or shorter.
+// Goes through these files one at a time. The whole thing takes SECONDS, split unevenly
+// between the files, and each is only checked off once it has really loaded, so a slow connection takes longer.
 const FILES = [
   ['css/style.css', 'Picking out the chalk colors'], ['fonts/cabin-sketch.woff2', 'Practicing the handwriting'], ['js/background.js', 'Waking up the background'],
   ['js/games.js', 'Stacking 150 games'], ['js/arcade.js', 'Plugging in the arcade'], ['js/tools.js', 'Finding the calculator'], ['js/links.js', 'Sorting the proxies'],
   ['js/ai.js', 'Passing notes to the AI'], ['js/chat.js', 'Waking up the chat bots'], ['js/main.js', 'Ringing the bell'],
 ];
-const SECONDS = [3, 10];
+const SECONDS = 20;
 function loader() {
   const box = $('loader'), bar = box.querySelector('.track'), list = $('files'), rest = [...document.body.children].filter(e => e !== box);
   let done = false; rest.forEach(e => e.inert = true);
@@ -32,8 +32,9 @@ function loader() {
     for (let i = 0, fast = Math.random() < .5; i < n; i++, fast = !fast) { t.push(t[i] + (fast ? .4 + Math.random() * .4 : 1 + Math.random())); v.push(v[i] + (fast ? 3 + Math.random() * 3 : .25 + Math.random() * .5)); }
     return p => { const x = p * t[n]; let i = 1; while (t[i] < x && i < n) i++; return (v[i - 1] + (v[i] - v[i - 1]) * (x - t[i - 1]) / (t[i] - t[i - 1])) / v[n]; };
   };
+  const share = FILES.map(() => .5 + Math.random()), whole = share.reduce((a, b) => a + b), END = 500;
   const one = ([file, tip], i) => new Promise(next => {
-    const mark = el('b'), row = el('li', {}, mark, el('span', { textContent: file })), at = curve(), ms = (SECONDS[0] + Math.random() * (SECONDS[1] - SECONDS[0])) * 1000, t0 = performance.now();
+    const mark = el('b'), row = el('li', {}, mark, el('span', { textContent: file })), at = curve(), ms = share[i] / whole * (SECONDS * 1000 - END), t0 = performance.now();
     let state = ''; list.append(row); $('tip').textContent = tip;
     fetch(file).then(async r => { if (!r.ok) throw 0; await r.arrayBuffer(); state = 'ok'; }).catch(() => state = 'bad');
     const step = () => {
@@ -46,7 +47,7 @@ function loader() {
     step();
   });
   $('skip').onclick = finish;
-  (async () => { for (const [i, f] of FILES.entries()) await one(f, i); await new Promise(r => setTimeout(r, 500)); finish(); })();
+  (async () => { for (const [i, f] of FILES.entries()) await one(f, i); await new Promise(r => setTimeout(r, END)); finish(); })();
 }
 
 // ---- Tabs ----
