@@ -111,15 +111,16 @@ export function initSeason({ play }) {
   function stack(a, b) { a.on = b; a.vx = a.vy = 0; a.dropped = false; puff(b.x, b.y - b.r, 8, winter() ? '#fff' : '#ffb35c', 70); if (winter() && tall(a) === 3) { mood.textContent = 'You built a snowman!'; swapAt = t + 9; puff(a.x, a.y, 40, '#fff', 190); } }
   function physics(dt) {
     for (const b of balls) {
-      if (b.on || b.dead) continue; const s = e.s;
-      if (b.held) { const k = Math.min(1, dt * 22), ox = b.x, oy = b.y; b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k; b.x = clamp(b.x, b.r, W - b.r); b.rush = Math.max((b.y - oy) / dt, (b.rush || 0) * Math.exp(-9 * dt)); const f = floorAt(b); if (b.y > f - b.r * .96) { b.y = f - b.r * .96; if (winter() && !b.scoop && b.rush > 1500 * s && oy < b.y - .5) { const hard = b.rush; b.rush = 0; if (wet(b.x)) slam(b, hard * .7); else { crumble(b, f); continue; } } } b.vx = b.vx * .7 + (b.x - ox) / dt * .3; b.vy = b.vy * .7 + (b.y - oy) / dt * .3; b.a += (b.x - ox) / b.r * .5; if (b.scoop && b.r < 27 * s) b.r += dt * 13 * s; if (b.y > floorAt(b) - b.r * 1.1) gather(b, Math.abs(b.x - ox)); knock(b); continue; }
+      if (b.on) b.top = b.y; if (b.on || b.dead) continue; const s = e.s;
+      b.top = Math.min(b.top ?? b.y, b.y); const fell = () => b.y - b.top > 85 * s; // top is the highest it has been since it last touched the ground
+      if (b.held) { const k = Math.min(1, dt * 22), ox = b.x, oy = b.y; b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k; b.x = clamp(b.x, b.r, W - b.r); b.rush = Math.max((b.y - oy) / dt, (b.rush || 0) * Math.exp(-9 * dt)); const f = floorAt(b); if (b.y > f - b.r * .96) { b.y = f - b.r * .96; if (winter() && !b.scoop && b.rush > 1500 * s && fell()) { const hard = b.rush; if (wet(b.x)) slam(b, hard * .7); else { crumble(b, f); continue; } } b.rush = 0; b.top = b.y; } b.vx = b.vx * .7 + (b.x - ox) / dt * .3; b.vy = b.vy * .7 + (b.y - oy) / dt * .3; b.a += (b.x - ox) / b.r * .5; if (b.scoop && b.r < 27 * s) b.r += dt * 13 * s; if (b.y > floorAt(b) - b.r * 1.1) gather(b, Math.abs(b.x - ox)); knock(b); continue; }
       b.vy += 1700 * s * dt; b.x += b.vx * dt; b.y += b.vy * dt;
       if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * .55; } if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .55; }
       if (b.y < -400) b.vy = Math.max(b.vy, 0);
       const f = floorAt(b), pond = wet(b.x), liquid = pond && open(), bounce = { winter: pond ? .3 : .12, spring: .58, summer: .72, autumn: .22 }[key];
       if (b.y + b.r * .96 >= f) {
-        const hit = b.vy; if (hit > (liquid ? 520 : 780) * s && pond) slam(b, hit); else if (winter() && hit > 780 * s) { crumble(b, f); continue; }
-        b.y = f - b.r * .96; b.vy = hit > 130 * s ? -hit * (liquid ? .2 : bounce) : 0; b.dropped = false;
+        const hit = b.vy; if (hit > (liquid ? 520 : 780) * s && pond && fell()) slam(b, hit); else if (winter() && hit > 780 * s && fell()) { crumble(b, f); continue; }
+        b.y = f - b.r * .96; b.vy = hit > 130 * s ? -hit * (liquid ? .2 : bounce) : 0; b.dropped = false; b.top = b.y;
         if (hit > 260 * s) { puff(b.x, f, Math.min(22, hit / 45), liquid ? '#d9f6ff' : { winter: '#fff', spring: '#8fd97f', summer: '#ffe3a3', autumn: '#c98d3f' }[key], hit * .22); toss(b.x, f, b.r * 1.8, b.vx, 1); }
         const lean = pond ? (e.low ? clamp((floorAt(b, b.x + 6) - floorAt(b, b.x - 6)) / 12, -1, 1) * (Math.min(b.x - e.pond[0], e.pond[1] - b.x) > 8 ? 1 : 0) : 0) : (e.base(b.x + 6) - e.base(b.x - 6)) / 12, drag = pond ? (liquid ? 1.1 : .16) : { winter: 1.5, spring: .7, summer: .75, autumn: .95 }[key];
         b.vx += lean * 700 * s * dt; b.vx *= Math.exp(-drag * dt); if (Math.abs(b.vx) < 7 && Math.abs(lean) < .16) b.vx = 0;
@@ -241,7 +242,8 @@ export function initSeason({ play }) {
   };
   const drop = ev => {
     if (!hold || ev.pointerId !== hold.id) { if (ev.pointerType === 'touch') from = null; return; } const { b } = hold, a = from[0], z = from.at(-1), gap = Math.max(16, z.t - a.t), rested = ev.timeStamp - z.t > 90; hold = null; b.held = false; b.scoop = false; b.dropped = true; calmUntil = ev.timeStamp + 900; cv.classList.remove('hold');
-    b.vx = rested ? 0 : clamp((z.x - a.x) / gap * 1000, -1700, 1700); b.vy = rested ? 0 : clamp((z.y - a.y) / gap * 1000, -1700, 1500); if (ev.pointerType === 'touch') from = null;
+    b.vx = rested ? 0 : clamp((z.x - a.x) / gap * 1000, -1700, 1700); b.vy = rested ? 0 : clamp((z.y - a.y) / gap * 1000, -1700, 1500); if (b.vy > 0 && b.y > floorAt(b) - b.r - 8) b.vy = 0; // already on the ground
+    if (ev.pointerType === 'touch') from = null;
     if (Math.hypot(b.vx, b.vy) < 380) { const under = balls.find(o => canStack(b, o) && Math.abs(o.x - b.x) < (o.r + b.r) * .85 && b.y < o.y - o.r * .3 && o.y - b.y < (o.r + b.r) * 1.7); if (under) stack(b, under); }
   };
   cv.onpointerup = cv.onpointercancel = cv.onlostpointercapture = drop; cv.onpointerleave = () => { if (!hold) from = null; };
