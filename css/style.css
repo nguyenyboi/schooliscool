@@ -213,6 +213,8 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
 #battle .labcv{image-rendering:auto}
 
 /* ---- The hide button on the Main page: everything goes except the scene and the button itself ---- */
+#clock{display:none;position:absolute;top:calc(100% + 10px);left:max(16px,env(safe-area-inset-left));line-height:1.2;color:var(--ink);pointer-events:none;text-shadow:0 0 5px var(--halo),0 0 12px var(--halo),0 1px 2px var(--halo)}[data-tab=main] #clock{display:block}#clock b{display:block;font-size:1.7rem}#clock span{font-size:.95rem}
+[data-screen=phone] #clock{top:calc(100% + 4px);left:max(10px,env(safe-area-inset-left))}[data-screen=phone] #clock b{font-size:1.15rem}[data-screen=phone] #clock span{font-size:.78rem}
 #hide{display:none}[data-tab=main] #hide{display:block}@media(max-width:1420px){#hide span{display:none}}
 .bare[data-tab=main] :is(header,#main){visibility:hidden}.bare[data-tab=main] header{background:none;border-color:transparent;backdrop-filter:none}.bare[data-tab=main] #hide{visibility:visible;opacity:.8}
 

@@ -102,6 +102,14 @@ if (prefs.handheld && !prefs.screen) {
   box.onclose = () => { if (!prefs.screen) return box.showModal(); begin(); dispatchEvent(new Event('resize')); }; box.showModal(); $('pick-' + prefs.guess()).focus();
 } else begin();
 // Hide everything on the Main page except the scene.
+// Time and date on the Main tab, in the device's own format. Checked every second, so it's right after sleep too.
+const [clockTime, clockDate] = $('clock').children;
+const tick = () => {
+  const d = new Date(), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (clockTime.textContent === time) return;
+  clockTime.textContent = time; clockDate.textContent = d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+};
+tick(); setInterval(tick, 1000);
 const bare = v => { document.body.classList.toggle('bare', v); $('hide').firstChild.data = v ? 'Show' : 'Hide'; };
 $('hide').onclick = () => bare(!document.body.classList.contains('bare'));
 hooks.games = initGames();
