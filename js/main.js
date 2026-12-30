@@ -1,13 +1,13 @@
 import { $, el, calm, device } from './util.js';
 import { startBackground } from './background.js';
-import { initGames } from './arcade.js';
+import { initGames, gameNames } from './arcade.js';
 import { initTools } from './tools.js';
 import { initProxies } from './proxies.js';
 import { initAI } from './ai.js';
 import { initChat } from './chat.js';
 import { initSettings } from './settings.js';
 import { initSeason } from './season.js';
-import { initLevel } from './level.js';
+import { initLevel, dailyGames } from './level.js';
 import { initSearch } from './search.js';
 
 // ---- Loading screen ----
@@ -15,7 +15,7 @@ import { initSearch } from './search.js';
 // between the files, and each is only checked off once it has really loaded, so a slow connection takes longer.
 const FILES = [
   ['css/style.css', 'Picking out the chalk colors'], ['fonts/cabin-sketch.woff2', 'Practicing the handwriting'], ['js/background.js', 'Waking up the background'], ['js/scenery.js', 'Painting the season'],
-  ['js/games.js', 'Stacking 150 games'], ['js/arcade.js', 'Plugging in the arcade'], ['js/tools.js', 'Finding the calculator'], ['js/links.js', 'Sorting the proxies'],
+  ['js/games.js', 'Stacking 151 games'], ['js/sandbox.js', 'Pouring the sand'], ['js/arcade.js', 'Plugging in the arcade'], ['js/tools.js', 'Finding the calculator'], ['js/links.js', 'Sorting the proxies'],
   ['js/ai.js', 'Passing notes to the AI'], ['js/chat.js', 'Waking up the chat bots'], ['js/main.js', 'Ringing the bell'],
 ];
 const SECONDS = 20;
@@ -98,6 +98,10 @@ initTools($('tools')); initProxies();
 hooks.ai = initAI(); hooks.chat = initChat(); hooks.settings = initSettings($('settings'));
 hooks.main = initSeason({ play: () => show('games') });
 const play = name => { show('games'); hooks.games.start(name); };
-initLevel(play); initSearch({ show, play, surprise: () => { show('games'); hooks.games.surprise(); } });
+initLevel(play);
+// Today's games, on the Main page.
+const today = () => $('daily').replaceChildren(...dailyGames().map(g => el('button', { className: g.done ? 'done' : '', onclick: () => play(g.name) }, el('img', { src: `img/covers/${gameNames().indexOf(g.name)}.webp`, alt: '', width: 320, height: 320 }), el('span', {}, el('b', { textContent: g.name }), el('small', { textContent: g.note })))));
+const main = hooks.main; hooks.main = { ...main, show: () => { today(); main.show(); } }; document.addEventListener('visibilitychange', () => { if (!document.hidden && current === 'main') today(); });
+initSearch({ show, play, surprise: () => { show('games'); hooks.games.surprise(); } });
 show(fromHash() || prefs.start); if (current === 'main') hooks.main.show();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -69,7 +69,7 @@ export function initSeason({ play }) {
       for (const [p, q] of runs) for (let i = p; i <= q; i++) { const l = Math.max(p, i - 4), r = Math.min(q, i + 4), v = (tops[r] - tops[l]) / Math.max(1, r - l), end = Math.min(i - p, q - i) / (z * .05); grip[i] = Math.sqrt(Math.min(1, end + .02)) / (1 + v * v * 1.4); }
       return { tops, runs, grip, cap: Float32Array.from({ length: W }, (_, i) => z * .05 * (.8 + .3 * Math.sin(i / 11))), max: z * .15, z, y0: y, y1: y + z * 1.2, x0: over[0]?.[0] || 0, x1: over.at(-1)?.[0] || 0 };
     });
-    const end = top + (rows.length - 1) * z * .98 + z * 1.2 + 16 * s + 4; root.style.setProperty('--logo', Math.round(end) + 'px'); root.classList.toggle('tight', e.gy - end < 210); // no room for the instructions
+    const end = top + (rows.length - 1) * z * .98 + z * 1.2 + 16 * s + 4; root.style.setProperty('--logo', Math.round(end) + 'px'); root.classList.toggle('tight', e.gy - end < (W <= 760 ? 330 : 260)); // no room for the instructions
   }
 
   // ---- things you make ----

@@ -1,6 +1,6 @@
 # School Is Cool
 
-A static site: 150 games, 10 tools, a proxy launcher, an offline AI, a bot chatroom and settings. No build step.
+A static site: 151 games, 10 tools, a proxy launcher, an offline AI, a bot chatroom and settings. No build step.
 
 Live at https://thathackerroblox.github.io/schooliscool/ once GitHub Pages is on.
 
