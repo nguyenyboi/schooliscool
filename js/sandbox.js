@@ -1,6 +1,6 @@
 // Sandbox Elements: a falling-sand world. What each element is lives in elements.js; this file moves, heats, burns and draws them.
 import { $, el, store, emit, calm, pick } from './util.js';
-import { LIST, GROUPS, REACT, SOLID, POWDER, LIQUID, GAS, ALIVE } from './elements.js';
+import { LIST, GROUPS, REACT, FAMILY, SOLID, POWDER, LIQUID, GAS, ALIVE } from './elements.js';
 
 export const NAME = 'Sandbox Elements';
 const N = LIST.length, ID = Object.fromEntries(LIST.map((e, i) => [e.key, i])), rnd = Math.random, ROOM = 20;
@@ -14,18 +14,24 @@ const hex = (c, k = 1) => { const n = parseInt(c.slice(1), 16), f = v => Math.ma
 const PAL = new Uint32Array(N * 8); LIST.forEach((e, i) => { for (let s = 0; s < 8; s++) PAL[i * 8 + s] = hex(e.c[s % e.c.length], .95 + (s * 5 % 8) * .014); });
 const HUE = Uint32Array.from({ length: 256 }, (_, i) => { const f = n => { const k = (n + i / 256 * 12) % 12; return .62 - .38 * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return (255 << 24 | f(4) * 255 << 16 | f(8) * 255 << 8 | f(0) * 255) >>> 0; });
 const mix = (a, b, t) => { const u = 1 - t; return (255 << 24 | ((a >> 16 & 255) * u + (b >> 16 & 255) * t) << 16 | ((a >> 8 & 255) * u + (b >> 8 & 255) * t) << 8 | ((a & 255) * u + (b & 255) * t)) >>> 0; };
+const WARM = num(e => e.warm ?? .002), OFF = LIST.map(e => e.off ? idOf(e.off) : 0), DRY = LIST.map(e => e.dry ? idOf(e.dry[0]) : 0), STAYS = num(e => e.dry?.[1] ?? 0);
 const REACTS = [null], TABLE = new Uint16Array(N * N);
-for (const line of REACT.trim().split(/[\n|]/)) {
-  const [a, b, , p, q, chance] = line.trim().split(' '), to = k => k === '-' ? -1 : k === '0' ? 0 : ID[k]; if (!+chance) continue;
-  REACTS.push([to(p), to(q), +chance]); TABLE[ID[a] * N + ID[b]] = REACTS.length - 1; REACTS.push([to(q), to(p), +chance]); TABLE[ID[b] * N + ID[a]] = REACTS.length - 1;
+{ // exact pairs go in last, so they beat families
+  const all = REACT.trim().split(/[\n|]/).map(line => line.trim().split(' ')), family = k => k[0] === '@' ? FAMILY[k.slice(1)].split(' ') : [k], wide = r => (r[0][0] === '@') + (r[1][0] === '@'), to = s => s.split('/').map(k => k === '-' ? -1 : k === '0' ? 0 : ID[k]);
+  for (const [a, b, , p, q, chance, ...rest] of all.sort((x, y) => wide(y) - wide(x))) {
+    const min = +(rest.find(k => k[0] === '>') || '>-999').slice(1), heat = +(rest.find(k => k[0] === '+') || 0); REACTS.push([to(p), to(q), +chance, min, heat], [to(q), to(p), +chance, min, heat]); const n = REACTS.length;
+    for (const x of family(a)) for (const y of family(b)) if (x !== y) { TABLE[ID[x] * N + ID[y]] = +chance ? n - 2 : 0; TABLE[ID[y] * N + ID[x]] = +chance ? n - 1 : 0; }
+  }
 }
-const { air, edge, water, steam, fire, coldfire, smoke, mud, dirt, sand, seed, treeseed, grassseed, grass, stem, petal, trunk, leaf, wood, person, head, zombie, zhead, bone, charcoal, diamond, lamp } = ID;
+const one = a => a.length === 1 ? a[0] : a[rnd() * a.length | 0];
+const { air, edge, water, steam, fire, coldfire, smoke, mud, dirt, sand, seed, treeseed, grassseed, grass, stem, petal, trunk, leaf, wood, person, head, zombie, zhead, bone, charcoal, diamond, lamp, frozen, melted, vapor, liquidgas, cooked } = ID;
+const KEEPS = Uint8Array.from(LIST, (e, i) => [frozen, melted, vapor, liquidgas, cooked].includes(i) ? 1 : 0), WAS = { [frozen]: water, [melted]: ID.salt, [vapor]: ID.alcohol, [liquidgas]: ID.oxygen, [cooked]: ID.carrot }; // these keep what they were in data
 
 // ---- The world ---- one array per property, with a one-cell border of "edge" so nothing needs bounds checks
 let w = 0, h = 0, W = 0, cells, temp, shade, power, flame, data, stamp, tick = 1, parts = [], shake = 0;
 function size(nw, nh) {
   const old = cells && { w, h, W, cells, temp, shade, data }; w = nw; h = nh; W = w + 2; const n = W * (h + 2);
-  cells = new Uint8Array(n); temp = new Float32Array(n).fill(ROOM); shade = new Uint8Array(n); power = new Uint8Array(n); flame = new Uint8Array(n); data = new Uint8Array(n); stamp = new Uint8Array(n); parts = [];
+  cells = new Uint16Array(n); temp = new Float32Array(n).fill(ROOM); shade = new Uint8Array(n); power = new Uint8Array(n); flame = new Uint8Array(n); data = new Uint16Array(n); stamp = new Uint8Array(n); parts = [];
   for (let x = 0; x < W; x++) cells[x] = cells[n - 1 - x] = edge; for (let y = 0; y < h + 2; y++) cells[y * W] = cells[y * W + W - 1] = edge;
   if (old) copy(old);
 }
@@ -36,19 +42,19 @@ function put(i, id) {
   data[i] = id === fire || id === coldfire ? 18 + rnd() * 30 : id === ID.ivy || id === ID.algae ? 60 : id === ID.firework ? 30 + rnd() * 35 : id === ID.leaf ? 0 : id === ID.bolt ? 7 : 0;
 }
 // Turn into something else but keep the temperature.
-function become(i, id) { const t = temp[i]; put(i, id); temp[i] = id ? t : ROOM; if (id && LIST[id].fling) fling(i, (rnd() - .5) * 2.4, -1.2 - rnd() * 1.6); }
+function become(i, id) { const t = temp[i], was = KEEPS[cells[i]] ? data[i] : cells[i]; put(i, id); if (KEEPS[id]) data[i] = was; temp[i] = id ? t : ROOM; if (id && LIST[id].fling) fling(i, (rnd() - .5) * 2.4, -1.2 - rnd() * 1.6); }
 function swap(i, j) {
   let v = cells[i]; cells[i] = cells[j]; cells[j] = v; v = temp[i]; temp[i] = temp[j]; temp[j] = v; v = shade[i]; shade[i] = shade[j]; shade[j] = v;
   v = power[i]; power[i] = power[j]; power[j] = v; v = flame[i]; flame[i] = flame[j]; flame[j] = v; v = data[i]; data[i] = data[j]; data[j] = v; stamp[i] = stamp[j] = tick;
 }
 // Loose pixels flying through the air. They turn back into cells when they land.
-function fling(i, vx, vy, id = cells[i], glow = 0) { if (parts.length > 1200) return; parts.push({ x: i % W + .5, y: (i / W | 0) + .5, vx, vy, id, t: temp[i], s: shade[i], glow }); if (!glow && cells[i] === id) put(i, 0); }
+function fling(i, vx, vy, id = cells[i], glow = 0) { if (parts.length > 1200) return; parts.push({ x: i % W + .5, y: (i / W | 0) + .5, vx, vy, id, t: temp[i], s: shade[i], d: KEEPS[id] ? data[i] : 0, glow }); if (!glow && cells[i] === id) put(i, 0); }
 function fly() {
   for (let k = parts.length - 1; k >= 0; k--) {
     const p = parts[k]; p.vy += p.glow ? .025 : .07; const n = Math.ceil(Math.max(Math.abs(p.vx), Math.abs(p.vy), 1)); let gone = p.glow && --p.glow <= 0;
     for (let q = 0; q < n && !gone; q++) {
       const x = p.x + p.vx / n, y = p.y + p.vy / n, j = (y | 0) * W + (x | 0), at = x < 1 || y < 1 || x >= w + 1 || y >= h + 1 ? edge : cells[j];
-      if (at && KIND[at] !== GAS) { gone = true; if (!p.glow) { const i = (p.y | 0) * W + (p.x | 0); if (!cells[i] || KIND[cells[i]] === GAS) { put(i, p.id); temp[i] = p.t; shade[i] = p.s; } } } else { p.x = x; p.y = y; }
+      if (at && KIND[at] !== GAS) { gone = true; if (!p.glow) { const i = (p.y | 0) * W + (p.x | 0); if (!cells[i] || KIND[cells[i]] === GAS) { put(i, p.id); temp[i] = p.t; shade[i] = p.s; if (p.d) data[i] = p.d; } } } else { p.x = x; p.y = y; }
     }
     if (gone) { parts[k] = parts.at(-1); parts.pop(); }
   }
@@ -66,6 +72,7 @@ function blast(i, r, force) {
     const q = rnd(); put(j, q < .4 ? fire : q < .55 ? smoke : 0);
   });
 }
+const FIZZ = Uint8Array.from(LIST, e => ['iron', 'steel', 'aluminum', 'tin', 'lead', 'titanium', 'rust'].includes(e.key) ? 1 : 0); // metals that bubble in acid
 const N4 = [1, -1, 0, 0], N8 = [1, -1, 0, 0, 1, 1, -1, -1]; // filled in with the row length by turn()
 const open = i => !cells[i] || KIND[cells[i]] === GAS, soil = e => e === dirt || e === mud;
 const spray = (i, r, f) => { shake = Math.max(shake, 4); put(i, 0); each(i, r, (j, d) => { if (d < r * (.7 + rnd() * .3)) f(j, d); }); };
@@ -73,13 +80,14 @@ const spray = (i, r, f) => { shake = Math.max(shake, 4); put(i, 0); each(i, r, (
 // What each element does on its own, beyond falling, burning and heating. Return true to skip normal movement.
 const DO = {
   fire(i, n, b) { if (!data[i] || --data[i] <= 0) { rnd() < .35 ? put(i, smoke) : put(i, 0); return true; } temp[i] = 800; if (WET[b]) { put(i, 0); if (b !== ID.co2) temp[n] += 25; return true; } if (b === ID.oxygen) { put(n, fire); data[i] = 45; } if (BURN[b] && !flame[n] && rnd() < BURN[b]) light(n); },
-  coldfire(i, n, b) { if (!data[i] || --data[i] <= 0) { put(i, 0); return true; } temp[i] = -160; if (b === fire) { put(i, 0); put(n, 0); return true; } },
+  coldfire(i, n, b) { if (!data[i] || --data[i] <= 0) { put(i, 0); return true; } temp[i] = -160; if (b === fire) { put(i, 0); put(n, 0); return true; } if (b > 1 && b !== coldfire && K[b]) temp[n] = Math.max(-160, temp[n] - 600); },
+  freeze(i, n, b) { if (b > 1 && b !== ID.freeze && b !== ID.nitrogen && K[b] && temp[n] > -150) { temp[n] = Math.max(-150, temp[n] - 220); if (rnd() < .3) { put(i, ID.nitrogen); return true; } } }, // boiling away takes a lot of heat with it
   spark(i, n, b) { if (WIRE[b] && !power[n]) power[n] = 9; if (BURN[b]) light(n); },
   plasma(i, n, b) { temp[i] = Math.max(temp[i], 4000); if (BURN[b]) light(n); },
-  acid(i, n, b) { if (b > 1 && b !== ID.acid && !WET[b] && KIND[b] !== GAS && !LIST[b].proof && HARD[b] < 1 && rnd() < .12 * (1.05 - HARD[b])) { put(n, rnd() < .15 ? ID.chlorine : 0); if (rnd() < .35) { put(i, 0); return true; } } },
+  acid(i, n, b) { if (b > 1 && b !== ID.acid && !WET[b] && KIND[b] !== GAS && !LIST[b].proof && HARD[b] < 1 && rnd() < .12 * (1.05 - HARD[b])) { put(n, FIZZ[b] ? rnd() < .5 ? ID.hydrogen : 0 : rnd() < .08 ? ID.chlorine : 0); if (rnd() < .35) { put(i, 0); return true; } } },
   water(i) { if (power[i] > 6 && rnd() < .012) { become(i, rnd() < .67 ? ID.hydrogen : ID.oxygen); return true; } },
   concretemix(i) { if (rnd() < .0025) become(i, ID.concrete); },
-  sodium(i, n, b) { if (WET[b] && b !== ID.co2) blast(i, 5, .35); },
+  sodium(i, n, b) { if (WET[b] && b !== ID.co2 || b === ID.acid) blast(i, 5, .35); },
   egg(i) { if (temp[i] > 30 && temp[i] < 60 && rnd() < .004) { become(i, ID.bird); return true; } },
   seed(i) { if (soil(cells[i + W]) && rnd() < .02) { put(i, stem); data[i] = 5 + rnd() * 9; } },
   stem(i) { if (!data[i] || rnd() > .06) return; const up = i - W, left = data[i]; data[i] = 0; if (!open(up)) return; if (left > 1) { const side = rnd() < .2 ? up + (rnd() < .5 ? 1 : -1) : up, to = open(side) ? side : up; put(to, stem); data[to] = left - 1; if (rnd() < .15 && open(i + 1)) put(i + 1, leaf); } else { const s = rnd() * 5 | 0; for (const d of [0, 1, -1, -W, W]) if (open(up + d) || !d) { become(up + d, petal); shade[up + d] = d ? s : 1; } } },
@@ -112,7 +120,7 @@ const DO = {
   heater(i) { if (power[i] > 4) data[i] = 14; else if (data[i]) data[i]--; if (data[i]) temp[i] = Math.max(temp[i], Math.min(260, temp[i] + 20)); },
   cooler(i) { if (power[i] > 4) data[i] = 14; else if (data[i]) data[i]--; if (data[i]) temp[i] = Math.max(-120, temp[i] - 20); },
   sensor(i) { let on = 0; for (const d of N4) { const e = cells[i + d], k = KIND[e]; if (k === POWDER || k === LIQUID || k === ALIVE) on = 12; else if (e === ID.sensor) on = Math.max(on, data[i + d] - 1); } data[i] = on; if (on) for (const d of N4) if (WIRE[cells[i + d]] && KIND[cells[i + d]] === SOLID && !power[i + d]) power[i + d] = 9; return true; },
-  cloner(i, n, b) { if (!data[i]) { if (b > 1 && b !== ID.cloner && b !== ID.drain && b !== ID.wall) data[i] = b; } else if (!b && rnd() < .25) { put(n, data[i]); if (data[i] === person || data[i] === zombie) dress(n); } return true; },
+  cloner(i, n, b) { if (!data[i]) { if (b > 1 && b !== ID.cloner && b !== ID.drain && b !== ID.wall) data[i] = KEEPS[b] ? data[n] || WAS[b] : b; } else if (!b && rnd() < .25) { put(n, data[i]); if (data[i] === person || data[i] === zombie) dress(n); } return true; },
   drain(i) { for (const d of N4) { const e = cells[i + d]; if (e > 1 && KIND[e] !== SOLID) put(i + d, 0); } return true; },
   beltl(i) { belt(i, -1); return true; }, beltr(i) { belt(i, 1); return true; },
   raincloud(i) { return cloud(i, water, .004); }, snowcloud(i) { return cloud(i, ID.snow, .004); }, stormcloud(i) { if (rnd() < .00005) strike(i + W); return cloud(i, water, .006); },
@@ -139,6 +147,17 @@ Object.assign(DO, {
   landmine(i) { for (const d of [-W, 1, -1]) { const k = KIND[cells[i + d]]; if (k === POWDER || k === LIQUID || k === ALIVE) { blast(i, 9, .6); return true; } } },
   firebomb: i => burst(i, 9, j => { if (open(j)) put(j, rnd() < .4 ? ID.napalm : fire); light(j); }), acidbomb: i => burst(i, 7, j => { if (open(j)) put(j, ID.acid); }), smokebomb: i => burst(i, 13, j => { if (open(j)) put(j, smoke); }),
 });
+// Things that change back when the temperature does. d is what they used to be.
+const old = i => data[i] || (data[i] = WAS[cells[i]]);
+const fuel = (i, b, n, d) => { if (!BURN[d] || !(b === fire || b === ID.spark || b === ID.bluefire || flame[n] || temp[i] > AT[d]) || rnd() > BURN[d]) return false; put(i, rnd() < .25 ? Math.max(0, ASH[d]) : fire); return true; };
+Object.assign(DO, {
+  frozen(i) { const d = old(i); if (temp[i] > (d === head || d === zhead ? LO[person] : LO[d]) + 3) become(i, LIST[d].thaw ? ID[LIST[d].thaw] : d); return true; },
+  melted(i, n, b) { const d = old(i); if (temp[i] < HI[d] - (HI[d] < 100 ? 8 : 30)) { become(i, d); return true; } if (d === ID.sodium && WET[b]) { blast(i, 6, .4); return true; } return fuel(i, b, n, d); },
+  vapor(i, n, b) { const d = old(i); if (temp[i] < HI[d] - 8) { become(i, d); return true; } return fuel(i, b, n, d); },
+  liquidgas(i, n, b) { const d = old(i); if (temp[i] > LO[d] + 4) { become(i, d); return true; } return fuel(i, b, n, d); },
+  saltwater(i) { if (power[i] > 6 && rnd() < .012) { become(i, rnd() < .6 ? ID.hydrogen : ID.chlorine); return true; } },
+});
+const puff = (i, gas) => { for (const d of [-W, 1, -1, W]) if (!cells[i + d]) { put(i + d, gas); temp[i + d] = Math.max(START[gas], temp[i]); return; } }; // let gas out into the air next to it
 const LIT = []; LIT[lamp] = 0xffa8f6ff; LIT[ID.ledr] = 0xff5050ff; LIT[ID.ledg] = 0xff6aff5a; LIT[ID.ledb] = 0xffff8a4a; LIT[ID.neon] = 0xff6a5aff;
 const RUN = LIST.map(e => DO[e.key]);
 const landed = i => { const e = cells[i + W]; return e && KIND[e] !== GAS; };
@@ -161,10 +180,10 @@ const lighter = (a, b) => !b || KIND[b] !== SOLID && KIND[b] !== ALIVE && WEIGHT
 function update(i) {
   let a = cells[i]; const n = i + N4[rnd() * 4 | 0], b = cells[n];
   // Heat moves to whatever is touching, or slowly out into the air.
-  if (b > 1) { const k = Math.min(.5, (K[a] + K[b]) * .5) * (K[a] && K[b] ? 1 : 0), d = (temp[n] - temp[i]) * k; temp[i] += d; temp[n] -= d; } else if (!b && temp[i] > ROOM) temp[i] += (ROOM - temp[i]) * COOL[a];
+  if (b > 1) { const k = Math.min(.5, (K[a] + K[b]) * .5) * (K[a] && K[b] ? 1 : 0), d = (temp[n] - temp[i]) * k; temp[i] += d; temp[n] -= d; } else if (!b) temp[i] += (ROOM - temp[i]) * (temp[i] > ROOM ? COOL[a] : WARM[a]);
   const t = temp[i];
-  if (t > HI[a]) { if (a === person || a === zombie) put(i - W, bone); become(i, HI2[a]); return; }
-  if (t < LO[a]) { become(i, LO2[a]); return; }
+  if (t > HI[a] && !flame[i]) { if (a === person || a === zombie) put(i - W, bone); become(i, DRY[a] && rnd() < STAYS[a] ? DRY[a] : HI2[a]); if (OFF[a]) puff(i, OFF[a]); return; } // burning things burn instead
+  if (t < LO[a]) { if (a === person || a === zombie) become(i - W, frozen); become(i, LO2[a]); return; }
   if (FADE[a] && rnd() < FADE[a]) { put(i, 0); return; }
   if (flame[i]) {
     const boom = LIST[a].boom;
@@ -175,7 +194,7 @@ function update(i) {
     }
   } else if (BURN[a] && (t > AT[a] || LIST[a].boom && power[i])) light(i);
   const r = b && TABLE[a * N + b];
-  if (r) { const [p, q, chance] = REACTS[r]; if (rnd() < chance) { if (q >= 0) become(n, q); if (p >= 0) { become(i, p); if (p === zombie && cells[i - W] === head) put(i - W, zhead); return; } } }
+  if (r) { const [ps, qs, chance, min, heat] = REACTS[r]; if (rnd() < chance && Math.max(temp[i], temp[n]) > min) { const p = one(ps), q = one(qs); if (heat) { temp[i] += heat; temp[n] += heat; } if (q >= 0) become(n, q); if (p >= 0) { become(i, p); if (p === zombie && cells[i - W] === head) put(i - W, zhead); return; } } }
   // Electricity: a pulse spreads once, then the cell rests before it can carry another.
   if (power[i]) { if (power[i] === 9 && WIRE[a] === 1) for (let k = 0; k < 4; k++) { const j = i + N4[k]; if (WIRE[cells[j]] && !power[j]) power[j] = 9; } power[i]--; }
   const f = RUN[a]; if (f && f(i, n, b)) return;
@@ -220,6 +239,8 @@ const SCENES = {
 };
 
 // ---- Screen and controls ----
+// For checking the elements outside the page.
+export const lab = { ID, size, put, turn, name: i => LIST[cells[i]].key, at: (x, y) => y * W + x, get cells() { return cells; }, get temp() { return temp; }, get data() { return data; }, get flame() { return flame; }, TABLE, N, LIST };
 export function initSandbox({ back }) {
   const root = $('lab'), cv = el('canvas', { id: 'labcv', className: 'labcv', tabIndex: 0 }), c = cv.getContext('2d'), B = (text, onclick, title = '') => el('button', { className: 'btn', textContent: text, onclick, title });
   cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'The sandbox. Pick an element below, then draw here.');
@@ -234,6 +255,7 @@ export function initSandbox({ back }) {
   root.append(el('div', { className: 'bar' }, B('All games', back), pauseB, stepB, undoB, B('Clear', () => { keep(); clear(); paint(); }), sceneS, speedS, viewB, saveB, loadB, full), el('div', { className: 'labbox' }, cv), info, el('div', { className: 'labfoot' }, el('label', {}, 'Brush size ', sizeI, sizeT), tip), tabs, items);
   if (!document.fullscreenEnabled) full.hidden = true; for (const b of [stepB, undoB, viewB, pauseB]) b.addEventListener('click', () => b.blur());
 
+  const called = (e, d) => { if (!KEEPS[e] || !d) return LIST[e].name; const n = LIST[d].name, small = n.toLowerCase(); return e === vapor ? n + ' vapor' : (e === frozen ? LO[d] > 15 ? 'Hard ' : 'Frozen ' : e === melted ? HI[d] > 200 ? 'Molten ' : 'Melted ' : e === cooked ? 'Cooked ' : 'Liquid ') + small; };
   const nice = k => TOOLS.find(t => t[0] === k)?.[1] ?? LIST[ID[k]].name;
   const css = e => e.key === 'rainbow' ? 'linear-gradient(90deg,#ff5d5d,#ffd24d,#5dff8a,#5db4ff,#c77dff)' : e.c.length > 1 ? `linear-gradient(135deg,${e.c[0]} 50%,${e.c[1]} 50%)` : e.c[0];
   function menu() {
@@ -245,15 +267,15 @@ export function initSandbox({ back }) {
   const keep = () => { undo.push({ w, h, W, cells: cells.slice(), temp: temp.slice(), shade: shade.slice(), data: data.slice() }); if (undo.length > 12) undo.shift(); };
   const clear = () => { parts = []; for (let y = 1; y <= h; y++) for (let x = 1; x <= w; x++) put(y * W + x, 0); };
   const pack = () => { const run = a => { const out = []; for (let y = 1; y <= h; y++) for (let x = 1; x <= w; x++) { const v = a[y * W + x]; if (out.at(-2) === v) out[out.length - 1]++; else out.push(v, 1); } return out; }; return { w, h, keys: LIST.map(e => e.key), cells: run(cells), data: run(data) }; };
-  function unpack(s) { const o = { w: s.w, h: s.h, W: s.w + 2 }, n = o.W * (s.h + 2), map = s.keys.map(k => ID[k] ?? 0), cloner = ID.cloner; o.cells = new Uint8Array(n); o.data = new Uint8Array(n); o.temp = new Float32Array(n); o.shade = new Uint8Array(n); const fill = (a, r, f) => { let k = 0; for (let q = 0; q < r.length; q += 2) for (let m = r[q + 1]; m--; k++) a[(k / s.w + 1 | 0) * o.W + k % s.w + 1] = f(r[q]); }; fill(o.cells, s.cells, v => map[v]); fill(o.data, s.data, v => v); for (let i = 0; i < n; i++) { o.temp[i] = START[o.cells[i]]; o.shade[i] = rnd() * 256; if (o.cells[i] === cloner) o.data[i] = map[o.data[i]]; } copy(o); }
+  function unpack(s) { const o = { w: s.w, h: s.h, W: s.w + 2 }, n = o.W * (s.h + 2), map = s.keys.map(k => ID[k] ?? 0), cloner = ID.cloner; o.cells = new Uint16Array(n); o.data = new Uint16Array(n); o.temp = new Float32Array(n); o.shade = new Uint8Array(n); const fill = (a, r, f) => { let k = 0; for (let q = 0; q < r.length; q += 2) for (let m = r[q + 1]; m--; k++) a[(k / s.w + 1 | 0) * o.W + k % s.w + 1] = f(r[q]); }; fill(o.cells, s.cells, v => map[v]); fill(o.data, s.data, v => v); for (let i = 0; i < n; i++) { { const e = o.cells[i], d = map[o.data[i]]; o.temp[i] = e === frozen || e === liquidgas ? LO[d] - 10 : e === melted || e === vapor ? HI[d] + 100 : START[e]; } o.shade[i] = rnd() * 256; if (o.cells[i] === cloner || KEEPS[o.cells[i]]) o.data[i] = map[o.data[i]]; } copy(o); }
 
-  const HOTC = hex('#ff7a1c'), LIVE = hex('#fff27a'), F = [hex('#ff8a1f'), hex('#ffc23a'), hex('#ff5a14'), hex('#ffe27a')], SKY = hex('#0d1424'), COLD = hex('#2b5bff'), WARM = hex('#ff2d1c'), WHITE = hex('#fff6c8'), MID = hex('#2f3b57');
+  const HOTC = hex('#ff7a1c'), LIVE = hex('#fff27a'), F = [hex('#ff8a1f'), hex('#ffc23a'), hex('#ff5a14'), hex('#ffe27a')], SKY = hex('#0d1424'), ICY = hex('#dff1fc'), BROWN = hex('#8a5026'), COLD = hex('#2b5bff'), WARM = hex('#ff2d1c'), WHITE = hex('#fff6c8'), MID = hex('#2f3b57');
   function paint() {
     if (!image) return; let p = 0; const now = performance.now() / 40 | 0;
     for (let y = 1; y <= h; y++) for (let x = 1, i = y * W + 1; x <= w; x++, i++, p++) {
       const e = cells[i]; if (!e) { pixels[p] = SKY; continue; } const t = temp[i];
       if (heatmap) { pixels[p] = t < ROOM ? mix(MID, COLD, Math.min(1, (ROOM - t) / 120)) : t < 500 ? mix(MID, WARM, (t - ROOM) / 480) : mix(WARM, WHITE, Math.min(1, (t - 500) / 1500)); continue; }
-      let col = PAL[e * 8 + (shade[i] & 7)];
+      let col = PAL[(KEEPS[e] && data[i] || e) * 8 + (shade[i] & 7)]; if (KEEPS[e]) col = e === frozen ? mix(col, ICY, .5) : e === cooked ? mix(col, BROWN, .5) : e === vapor || e === liquidgas ? mix(col, ICY, .25) : col;
       if (flame[i] || e === fire) col = F[(shade[i] + now * (1 + (shade[i] & 1))) >> 1 & 3]; else if (e === ID.rainbow) col = HUE[(x * 3 + y * 3 + now * 2) & 255]; else if (e === ID.glitter && ((shade[i] + now) & 31) === 0) col = 0xffffffff;
       else if (data[i] && LIT[e]) col = LIT[e]; else if (data[i] && (e === ID.heater)) col = mix(col, HOTC, .7); else if (KIND[e] === GAS && !GLOW[e]) col = mix(SKY, col, .62);
       else if (power[i] > 4) col = mix(col, LIVE, .55); else if (t > 480 && !GLOW[e]) col = mix(col, HOTC, Math.min(.75, (t - 480) / 900));
@@ -263,7 +285,7 @@ export function initSandbox({ back }) {
     c.putImageData(image, 0, 0);
     if (mouse) { c.strokeStyle = '#ffffffb0'; c.lineWidth = .5; const r = LIST[ID[tool]]?.one ? .5 : brush - .5; c.beginPath(); c.arc(mouse.x - .5, mouse.y - .5, r, 0, 7); c.stroke(); }
     pauseB.textContent = paused ? 'Resume' : 'Pause'; pauseB.setAttribute('aria-pressed', paused); viewB.setAttribute('aria-pressed', heatmap); undoB.disabled = !undo.length;
-    { const i = mouse && (mouse.y | 0) * W + (mouse.x | 0), e = i ? cells[i] : 0; info.textContent = e > 1 ? `${LIST[e].name}, ${Math.round(temp[i])}°C` : paused ? 'Paused' : mouse ? 'Air' : 'Draw in the box to start.'; }
+    { const i = mouse && (mouse.y | 0) * W + (mouse.x | 0), e = i ? cells[i] : 0; info.textContent = e > 1 ? `${called(e, data[i])}, ${Math.round(temp[i])}°C` : paused ? 'Paused' : mouse ? 'Air' : 'Draw in the box to start.'; }
   }
 
   // Drawing. Lines are filled in between two mouse positions, and holding still keeps pouring.

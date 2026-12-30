@@ -3,6 +3,7 @@
 //   t start temperature, hi [above this, becomes], lo [below this, becomes], k how fast heat moves through (0 to .5), cool how fast it cools in air
 //   burn chance to catch fire from a flame, at ignition temperature, last how long it burns, ash what's left, hot how hot it burns
 //   wire 1 carries electricity, 2 only reacts to it. hard 0 to 1, resists blasts and acid. boom [radius, power] blows up when lit or shocked
+//   dry [leftover, chance] what stays behind when it boils away. off a gas it lets out when heat changes it. thaw what it is after being frozen, if not itself. warm how fast cold things warm up in air
 //   smash what the Smash tool turns it into. flow how far a liquid spreads per step. one: place a single one. info a tip
 export const SOLID = 1, POWDER = 2, LIQUID = 3, GAS = 4, ALIVE = 5;
 export const GROUPS = ['All', 'Tools', 'Land', 'Liquids', 'Life', 'Food', 'Solids', 'Gases', 'Energy', 'Weapons', 'Machines', 'Special'];
@@ -40,7 +41,7 @@ add('nitro', 'Nitro', 'Liquids', L, 1.2, '#d9f07a #cbe466', { burn: 1, at: 90, b
 add('freeze', 'Liquid nitrogen', 'Liquids', L, .81, '#d5f3ff #bfe8fb', { t: -200, hi: [-150, 'nitrogen'], flow: 6, k: .3, info: 'Freezes whatever it touches.' });
 add('slime', 'Slime', 'Liquids', L, 1.3, '#59d977 #4acb69', { flow: 1, slow: .12, burn: .02 });
 add('concretemix', 'Wet concrete', 'Liquids', L, 1.9, '#8f918f #868886', { flow: 1, slow: .3, info: 'Sets hard after a while.' });
-add('moltenglass', 'Molten glass', 'Liquids', L, 2.2, '#ffb84d #ffa733', { t: 1300, cool: .004, lo: [800, 'glass'], flow: 1, slow: .3, glow: 1, k: .15 });
+add('moltenglass', 'Molten glass', 'Liquids', L, 2.2, '#ffb84d #ffa733', { t: 1300, cool: .012, lo: [800, 'glass'], flow: 1, slow: .3, glow: 1, k: .15 });
 
 // Life
 add('seed', 'Flower seed', 'Life', P, 1.2, '#d8b26a #c49d55', { burn: .1, ash: 'ash', info: 'Drop it on dirt or mud.' });
@@ -117,7 +118,7 @@ add('cement', 'Cement', 'Land', P, 1.5, '#bcbdb8 #b0b1ac', { info: 'Add water.' 
 add('sodium', 'Sodium', 'Land', P, .97, '#dcdcd2 #c9c9be', { wire: 1, info: 'Keep it dry.' });
 
 // Gases
-add('steam', 'Steam', 'Gases', A, .3, '#c5d6e6 #d3e1ee', { t: 160, lo: [92, 'water'], cool: .003, k: .1 });
+add('steam', 'Steam', 'Gases', A, .3, '#c5d6e6 #d3e1ee', { t: 160, lo: [92, 'water'], cool: .006, k: .1 });
 add('smoke', 'Smoke', 'Gases', A, .5, '#55565c #64656b #48494e', { t: 90, fade: .012 });
 add('hydrogen', 'Hydrogen', 'Gases', A, .1, '#a9b6ff #98a6f5', { burn: 1, at: 400, boom: [3, .12], info: 'Explodes near a flame.' });
 add('oxygen', 'Oxygen', 'Gases', A, 1.25, '#bfe6ff #aedcf8', { info: 'Makes fire stronger.' });
@@ -214,18 +215,78 @@ add('dynamite', 'Dynamite', 'Weapons', P, 1.5, '#e04a3a #c93c2e', { boom: [9, .6
 add('ledr', 'Red light', 'Machines', S, 3, '#5a2020', { wire: 1, hard: .3 }); add('ledg', 'Green light', 'Machines', S, 3, '#1f4a28', { wire: 1, hard: .3 }); add('ledb', 'Blue light', 'Machines', S, 3, '#1f2f5a', { wire: 1, hard: .3 }); add('fan', 'Fan', 'Machines', S, 5, '#7f8aa0 #98a3b8', { hard: .7, info: 'Blows things upward.' });
 add('confetti', 'Confetti', 'Special', P, .2, '#ff5d5d #ffd24d #5dff8a #5db4ff #c77dff'); for (const [k, n, c] of [['cred', 'Red', '#f0443e #e23a34'], ['corange', 'Orange', '#ff962e #f58a22'], ['cyellow', 'Yellow', '#ffe03c #f6d62e'], ['cgreen', 'Green', '#46c85a #3cbc50'], ['cblue', 'Blue', '#3f7cf0 #3570e4'], ['cpurple', 'Purple', '#9a56e6 #8d4ada'], ['cpink', 'Pink', '#ff86c0 #f77ab4'], ['cwhite', 'White', '#ffffff #f2f2f4'], ['cblack', 'Black', '#17171c #202027']]) add(k, n + ' powder', 'Special', P, 1.4, c);
 
-// When two things touch: "a b > what a becomes, what b becomes, chance". "-" stays the same, "0" disappears.
+
+// Made by reactions and heat
+add('sugarwater', 'Sugar water', 'Liquids', L, 1.06, '#7fb4e6 #8bbcea', { hi: [102, 'steam'], wet: 1, flow: 6, info: 'Boil it and the sugar comes back.' });
+add('milkpowder', 'Milk powder', 'Food', P, .8, '#fbf5e2 #f3ebd3', { info: 'What is left when milk dries out. Add water.' });
+add('coffeepowder', 'Instant coffee', 'Food', P, .8, '#4a2c1a #5b3823', { info: 'What is left when coffee dries out. Add hot water.' });
+add('burnt', 'Burnt food', 'Food', P, .7, '#2b211c #38291f #1f1815', { info: 'Cooked for too long.' });
+add('sodaash', 'Washing soda', 'Land', P, 1.3, '#eceff2 #dfe4e9', { hi: [851, 'melted'], info: 'Baking soda turns into this when heated.' });
+add('quicklime', 'Quicklime', 'Land', P, 1.7, '#f0eee6 #e4e1d6', { info: 'Burned limestone. Water makes it very hot.' });
+add('lime', 'Slaked lime', 'Land', P, 1.4, '#f7f7f2 #eceae2', { hi: [580, 'quicklime'], off: 'steam', info: 'Carbon dioxide slowly turns it back into limestone.' });
+add('patina', 'Green copper', 'Solids', S, 8, '#5fa88f #6fb59b #529a82', { hi: [1085, 'moltencopper'], wire: 1, k: .4, hard: .55, info: 'Copper that sat in water.' });
+add('pulp', 'Paper pulp', 'Solids', P, 1.1, '#d9d4c4 #cbc5b3', { hi: [100, 'paper'], off: 'steam', info: 'Wet paper. Dry it out to get paper back.' });
+add('deadplant', 'Dead plant', 'Life', P, .5, '#8f7a45 #7d6a3a #a08a52', { burn: .45, at: 230, last: 20, ash: 'ash' });
+add('deadbug', 'Dead bug', 'Life', P, .8, '#4a3a2c #5a4636', { burn: .3, at: 230, last: 15, ash: 'ash' });
+// These remember what they were made from, so frozen juice melts into juice and melted ruby hardens into ruby.
+add('frozen', 'Frozen', '', S, .95, '#cfe6f5', { k: .15, hard: .1, warm: .004 });
+add('melted', 'Melted', '', L, 2, '#ffb060', { flow: 2, slow: .4, k: .2, hard: .3 });
+add('vapor', 'Vapor', '', A, .4, '#b9c4d2', { cool: .003, k: .1 });
+add('liquidgas', 'Liquid', '', L, .9, '#a9d4f0', { flow: 6, k: .3, warm: .01 });
+add('cooked', 'Cooked', '', P, 1, '#a86a3a', { hi: [260, 'burnt'] });
+
+// What heat and cold do to everything else
+const also = (keys, more) => { for (const k of keys.split(' ')) Object.assign(LIST.find(e => e.key === k), more); }, ice = (keys, t) => also(keys, { lo: [t, 'frozen'] });
+also('mud wetsand clay dough cookiedough potato meat fish bird frog', { off: 'steam' }); also('mud', { lo: [-5, 'permafrost'] }); ice('wetsand clay', -5);
+also('salt sodiumsalt', { hi: [801, 'melted'] }); also('ash', { hi: [1300, 'moltenglass'] }); also('cement', { hi: [1450, 'lava'] }); also('charcoal coal', { at: 380 });
+also('sodium', { hi: [98, 'melted'], burn: .3, at: 200, last: 40, ash: 'sodaash' }); also('sulfur', { hi: [115, 'melted'], at: 230 }); also('quicklime', { hi: [2570, 'melted'] });
+also('limestone marble', { hi: [850, 'quicklime'], off: 'co2' }); also('coral', { hi: [45, 'limestone'], lo: [2, 'limestone'] }); also('cred corange cyellow cgreen cblue cpurple cpink cwhite', { hi: [850, 'quicklime'], off: 'co2' }); also('cblack', { burn: .02, at: 500, last: 60, ash: '' });
+// Drinks and other liquids
+also('saltwater', { dry: ['salt', .33], info: 'Boil it and the salt stays behind.' }); also('sugarwater', { dry: ['sugar', .33] }); also('juice lemonade grapejuice', { dry: ['sugar', .2] }); also('soda', { dry: ['sugar', .25], off: 'co2' });
+also('milk', { dry: ['milkpowder', .25] }); also('chocmilk', { hi: [100, 'steam'], dry: ['cocoa', .25] }); also('coffee', { dry: ['coffeepowder', .2] }); also('tea', { dry: ['tealeaf', .15] }); also('ink', { hi: [100, 'steam'], dry: ['cblack', .2] }); also('slime', { hi: [105, 'steam'], dry: ['plastic', .3] });
+ice('dough cookiedough corn', -6); ice('sugarwater juice soda lemonade grapejuice coffee tea chocmilk vinegar ink', -3); ice('saltwater', -12); ice('acid', -40); ice('oil honey syrup napalm', -25); ice('slime glue ketchup mustard yogurt batter concretemix poison', -5); ice('alcohol', -114); ice('gasoline', -60); ice('nitro', 8); ice('mercury', -39); ice('caramel', 90);
+also('mercury', { hi: [357, 'vapor'] }); also('alcohol', { hi: [78, 'vapor'] }); also('vinegar', { hi: [101, 'vapor'] }); also('gasoline', { hi: [140, 'vapor'] }); also('poison', { hi: [110, 'poisongas'] }); also('concretemix', { hi: [150, 'concrete'], off: 'steam' });
+also('honey syrup', { hi: [150, 'caramel'], off: 'steam' }); also('glue', { hi: [110, 'plastic'], off: 'steam' }); also('ketchup mustard', { hi: [130, 'burnt'], off: 'steam' }); also('yogurt', { hi: [100, 'cheese'], off: 'steam' }); also('caramel', { hi: [260, 'burnt'] }); also('meltedchoc', { hi: [140, 'burnt'] }); also('meltedcheese', { hi: [200, 'burnt'] }); also('meltedplastic', { burn: .1, at: 420, last: 60, ash: 'poisongas' }); also('plastic', { ash: 'poisongas' });
+// Living things. Plants dry out or wilt, animals don't survive being frozen solid.
+also('grass stem petal leaf ivy moss algae cactus bamboo', { hi: [110, 'deadplant'], off: 'steam', lo: [-14, 'frozen'], thaw: 'deadplant' }); also('algae', { hi: [70, 'deadplant'] }); also('cactus', { hi: [130, 'deadplant'] });
+also('bug worm bee ant butterfly firefly snail', { hi: [65, 'deadbug'], lo: [-14, 'frozen'], thaw: 'deadbug' }); also('fish bird frog', { lo: [-16, 'frozen'], thaw: 'meat' }); also('person zombie', { lo: [-30, 'frozen'], thaw: 'bone' }); also('head zhead', { thaw: 'bone' });
+also('bone', { hi: [900, 'ash'] }); also('seed treeseed grassseed', { hi: [180, 'ash'] }); ice('virus', -70);
+// Food
+also('mushroom apple tomato lemon grape watermelon banana strawberry carrot onion lettuce', { hi: [85, 'cooked'], off: 'steam', lo: [-5, 'frozen'] }); ice('egg meat cookedmeat cookedfish potato', -6); also('meat', { hi: [75, 'cookedmeat'] }); also('potato', { hi: [92, 'bakedpotato'] });
+also('toast cake friedegg popcorn cookedmeat cookedfish bakedpotato cookie toastedmarsh', { hi: [280, 'burnt'], ash: 'burnt' }); also('flour cocoa milkpowder coffeepowder rice pepper coffeebean', { hi: [240, 'burnt'] }); also('burnt', { hi: [600, 'ash'], burn: .05, at: 450, last: 40, ash: 'ash' }); also('tealeaf wheat', { hi: [230, 'ash'] }); also('mint', { hi: [160, 'caramel'] });
+also('butter', { hi: [40, 'melted'], burn: .1, at: 230, last: 60 }); also('bakingsoda', { hi: [120, 'sodaash'], off: 'co2' });
+// Solids and gems
+also('ruby sapphire', { hi: [2040, 'melted'] }); also('emerald', { hi: [1400, 'melted'] }); also('amethyst', { hi: [1700, 'moltenglass'] }); also('diamond', { hi: [3600, 'co2'], info: 'The hardest thing here, but it burns away in very hot oxygen.' }); also('stainedglass', { hi: [1200, 'melted'] }); also('uranium', { hi: [1132, 'melted'] }); also('foam', { hi: [150, 'meltedplastic'] }); also('rubber', { at: 350 });
+also('sand redsand plastic meltedplastic wax tungsten moltenglass sulfur', { proof: 1 }); // acid does nothing to these
+// Gases, down to where they turn liquid
+also('oxygen', { lo: [-183, 'liquidgas'] }); also('methane', { lo: [-161, 'liquidgas'], ash: 'co2' }); also('propane', { lo: [-42, 'liquidgas'] }); also('chlorine', { lo: [-34, 'liquidgas'] }); also('neon', { lo: [-246, 'liquidgas'] }); also('nitrogen', { lo: [-196, 'freeze'] }); also('poisongas', { lo: [-60, 'liquidgas'] }); also('fog', { lo: [-4, 'snow'] });
+also('freeze', { warm: .008 }); also('dryice', { warm: .005 }); also('snowcloud', { t: -10, warm: 0, hi: [20, 'raincloud'] }); also('raincloud stormcloud', { hi: [100, 'steam'], lo: [-5, 'snowcloud'] });
+// Machines and the rest
+also('lamp', { hi: [1200, 'moltenglass'] }); also('ledr ledg ledb', { hi: [250, 'meltedplastic'] }); also('heater cooler fan sensor landmine', { hi: [1500, 'molteniron'] }); also('battery', { hi: [500, 'acid'], off: 'smoke' }); also('beltl beltr', { hi: [450, 'smoke'] }); also('glitter', { hi: [180, 'meltedplastic'] }); also('confetti', { burn: .4, last: 12, ash: 'ash' });
+
+// When two things touch: "a b > what a becomes, what b becomes, chance". "-" stays the same, "0" disappears, "x/y" is one or the other.
+// Then, if needed: >60 only when that hot, +100 how much heat it makes. @name means everything in that family, and a line for one exact pair beats it.
+export const FAMILY = {
+  bug: 'bug worm bee ant butterfly firefly snail', animal: 'fish bird frog', plant: 'grass leaf petal stem ivy moss bamboo cactus', drink: 'saltwater sugarwater juice soda lemonade grapejuice coffee tea milk chocmilk vinegar',
+  chalk: 'limestone marble coral lime sodaash bakingsoda quicklime', paper: 'paper cardboard confetti', toxic: 'poison poisongas chlorine mercury', sour: 'lemonade vinegar acid',
+  meal: 'apple cake cookedmeat cookedfish friedegg toast bread cheese cooked bakedpotato banana strawberry watermelon grape carrot chocolate cookie candy popcorn icecream marshmallow toastedmarsh',
+};
 export const REACT = `
-dirt water > mud 0 .1|mud water > - - 0|salt water > 0 saltwater .1|salt ice > 0 saltwater .05|salt snow > 0 saltwater .05|sand mud > - - 0
-lava water > obsidian steam .12|lava saltwater > obsidian steam .12|lava milk > rock steam .2|lava ice > rock water .1|lava snow > - water .3
-cement water > concretemix concretemix .2|flour water > dough 0 .15|flour milk > batter batter .12|flour egg > batter batter .08|flour juice > dough 0 .1
-bakingsoda vinegar > co2 co2 .25|milk vinegar > cheese 0 .02|milk cocoa > chocmilk 0 .15|milk meltedchoc > chocmilk chocmilk .1|sugar water > 0 - .03|cocoa sugar > chocolate 0 .01
-iron water > rust - .0006|iron saltwater > rust - .002|molteniron charcoal > steel 0 .1|iron oxygen > rust - .001
-acid bakingsoda > water co2 .2|acid water > water - .004|dryice water > - ice .03|freeze water > - ice .1
-zombie virus > - 0 .1|person virus > zombie 0 .1|fish virus > slime virus .03|bird virus > slime virus .03|bug virus > slime virus .03|bee virus > slime virus .03|worm virus > slime virus .03
-grass virus > virus - .02|leaf virus > virus - .02|petal virus > virus - .04|stem virus > virus - .02|ivy virus > virus - .02|algae virus > slime virus .02
-chlorine person > - bone .02|chlorine grass > 0 ash .02|chlorine leaf > 0 ash .02|chlorine petal > 0 ash .02|chlorine fish > - meat .02|chlorine bird > - meat .02|chlorine bug > - ash .02|sodium chlorine > salt 0 .2
-bug grass > - 0 .01|bug leaf > - 0 .006|bug petal > - 0 .01|bug sugar > - 0 .02|bird bug > - 0 .1|bird worm > - 0 .1|bird seed > - 0 .02|fish algae > - 0 .02|fish worm > - 0 .1
-bee petal > - honey .004|person apple > - 0 .05|person bread > - 0 .05|person cake > - 0 .08|person popcorn > - 0 .04|person icecream > - 0 .05|slime salt > water 0 .05|mercury gold > - - 0
-sand water > wetsand 0 .05|limestone acid > 0 co2 .3|limestone vinegar > - co2 .02|soda mint > co2 - .35|coffeebean water > - coffee .05|tealeaf water > - tea .05|flour sugar > cookiedough 0 .02|lemon water > - lemonade .02|snail salt > slime 0 .3|snail sodiumsalt > slime 0 .3|sodiumsalt water > 0 saltwater .1|frog bug > - 0 .2|frog ant > - 0 .2|frog butterfly > - 0 .1|frog firefly > - 0 .1|ant sugar > - 0 .02|ant candy > - 0 .01|moltencopper moltentin > moltenbronze moltenbronze .1|coal molteniron > 0 steel .1|milk lemon > yogurt - .01|person cookie > - 0 .05|person candy > - 0 .05
-poison person > - bone .05|poison fish > - meat .05|poison bird > - meat .05|poison bug > - ash .05|poison ant > - ash .05|poison bee > - ash .05|poison worm > - ash .05|poison frog > - meat .05|poison snail > - ash .05|poison butterfly > - ash .05|poison firefly > - ash .05|poison grass > - ash .05|poison leaf > - ash .05|poison petal > - ash .05|poison stem > - ash .05|poisongas person > - bone .05|poisongas fish > - meat .05|poisongas bird > - meat .05|poisongas bug > - ash .05|poisongas ant > - ash .05|poisongas bee > - ash .05|poisongas worm > - ash .05|poisongas frog > - meat .05|poisongas snail > - ash .05|poisongas butterfly > - ash .05|poisongas firefly > - ash .05|poisongas grass > - ash .05|poisongas leaf > - ash .05|poisongas petal > - ash .05|poisongas stem > - ash .05`;
+dirt water > mud 0 .1|dirt @drink > mud 0 .05|sand water > wetsand 0 .05|sand @drink > wetsand 0 .04|clay water > mud/- 0 .002
+salt water > 0/-/- saltwater .1|sodiumsalt water > 0/-/- saltwater .1|sugar water > 0/-/- sugarwater .08|candy water > 0/-/- sugarwater .004|honey water > 0/- sugarwater .01|syrup water > 0/- sugarwater .01|caramel water > 0/- sugarwater .005|sugar coffee > 0 - .04|sugar tea > 0 - .04|sugar milk > 0 - .02
+salt ice > 0/- saltwater .05|salt snow > 0/- saltwater .05|salt packedsnow > 0/- saltwater .05|sodiumsalt ice > 0/- saltwater .05|sodiumsalt snow > 0/- saltwater .05
+ink water > water ink .05|poison water > water poison .03|alcohol water > water alcohol .05|milkpowder water > 0 milk .1|coffeepowder water > 0/- coffee .1 >55
+lava water > obsidian steam .12|lava saltwater > obsidian steam/salt .12|lava @drink > obsidian steam .12|lava ice > rock water .1|lava snow > - water .3
+cement water > concretemix concretemix .2|cement @drink > concretemix concretemix .1|flour water > dough 0 .15|flour milk > batter batter .12|flour egg > batter batter .08|flour @drink > dough 0 .1|flour sugar > cookiedough 0 .02
+bakingsoda vinegar > co2 co2/water .25|bakingsoda lemonade > co2 co2/water .2|milk vinegar > cheese 0 .02|milk lemonade > cheese 0 .01|milk acid > cheese 0 .05|milk cocoa > chocmilk 0 .15|milk meltedchoc > chocmilk chocmilk .1|cocoa sugar > chocolate 0 .01|milk lemon > yogurt - .01
+iron water > rust - .0006|iron saltwater > rust - .002|iron @drink > rust - .001|iron oxygen > rust - .001|copper water > patina - .0002|copper saltwater > patina - .0008|copper vinegar > patina - .003|rust charcoal > iron co2 .02 >700|rustdust charcoal > iron co2 .02 >700|rust coal > iron co2 .02 >700|rustdust coal > iron co2 .02 >700
+molteniron charcoal > steel 0 .1|molteniron coal > steel 0 .1|moltencopper moltentin > moltenbronze moltenbronze .1|mercury gold > - 0/- .004|mercury silver > - 0/- .004|mercury tin > - 0/- .004
+@chalk acid > 0 co2 .25 +20|@chalk vinegar > -/-/0 co2 .02|acid water > water - .004|quicklime water > lime steam .15 +160|quicklime @drink > lime steam .1 +160|lime co2 > limestone 0 .02|diamond oxygen > 0 co2 .05 >850
+dryice water > - ice .03|freeze water > - ice .1|hydrogen oxygen > steam fire .3 >400|hydrogen chlorine > acid 0 .1 >150|sodium chlorine > salt 0 .2 +300|foam gasoline > napalm 0 .2|sawdust glue > wood 0 .02|@paper water > pulp - .01|@paper @drink > pulp - .008|sulfur oxygen > poisongas 0 .1 >230
+zombie virus > - 0 .1|person virus > zombie 0 .1|@animal virus > slime virus .03|@bug virus > slime virus .03|@plant virus > virus - .02|algae virus > slime virus .02|mushroom virus > slime virus .02
+@toxic person > - bone .03|@toxic @animal > - meat .03|@toxic @bug > - deadbug .04|@toxic @plant > - deadplant .03|@toxic algae > - deadplant .02|mercury @plant > - deadplant .002
+uranium person > - bone .002|uranium @animal > - meat .003|uranium @bug > - deadbug .002|uranium @plant > - deadplant .003|co2 @plant > oxygen - .004|co2 algae > oxygen - .006|co2 @animal > - meat .001|co2 @bug > - deadbug .001
+saltwater @plant > - deadplant .003|vinegar @plant > - deadplant .006|oil @plant > - deadplant .002|gasoline @plant > - deadplant .006|gasoline @bug > - deadbug .01|alcohol @bug > - deadbug .01|alcohol virus > - 0 .1|acid virus > - 0 .1|coral saltwater > - - 0
+deadplant dirt > dirt/0 - .0004|deadplant mud > dirt/0 - .001|deadbug dirt > 0 - .0006|ash mud > 0 - .002|slime salt > water 0 .05|slime sodiumsalt > water 0 .05|snail salt > slime 0 .3|snail sodiumsalt > slime 0 .3
+bug @plant > - 0 .008|snail @plant > - 0 .002|snail lettuce > - 0 .01|bug sugar > - 0 .02|ant sugar > - 0 .02|ant @meal > - 0 .003|ant candy > - 0 .01|worm deadplant > - dirt .01|bird @bug > - 0 .08|bird bee > - - 0|bird seed > - 0 .02|bird grassseed > - 0 .02|bird corn > - 0 .01|bird rice > - 0 .02|bird bread > - 0 .01|fish algae > - 0 .02|fish worm > - 0 .1|fish bug > - 0 .1|fish bread > - 0 .02|frog @bug > - 0 .15|frog bee > - - 0
+bee petal > - honey .004|bee deadplant > - - 0|person @meal > - 0 .04|zombie meat > - 0 .04|soda mint > co2 - .35|coffeebean water > -/-/-/-/0 coffee .05 >55|tealeaf water > -/-/-/-/0 tea .05 >55|lemon water > -/-/-/-/0 lemonade .02|rice water > cooked 0 .05 >75`;
