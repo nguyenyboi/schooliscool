@@ -26,7 +26,8 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/safety.js` | Restrictions for the AI and chat: the word lists and rules |
 | `js/tools2.js` | Flashcards, to-do list, focus timer and more tools |
 | `manifest.webmanifest` | Lets people install the site as an app |
-| `js/season.js`, `js/scenery.js` | The Main tab: how the seasonal scene moves, and the drawings and messages for each season |
+| `js/season.js`, `js/scenery.js`, `js/ice.js` | The Main tab: how the seasonal scene moves, the drawings and messages for each season, and the cracking ice |
+| `js/logos.js` | Device logos shown next to the version number |
 | `js/background.js` | The 13 animated backgrounds |
 | `js/lines.js` | 1,100+ extra lines for the bots, in plain text so more are easy to add |
 | `js/math.js` | Works out math asked in normal words, with steps, without the AI |

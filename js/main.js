@@ -7,6 +7,7 @@ import { initAI } from './ai.js';
 import { initChat } from './chat.js';
 import { initSettings } from './settings.js';
 import { initSeason } from './season.js';
+import { logo } from './logos.js';
 import { initLevel, dailyGames } from './level.js';
 import { initSearch } from './search.js';
 
@@ -91,7 +92,7 @@ names.forEach((n, i) => {
 addEventListener('popstate', () => show(fromHash() || 'main'));
 addEventListener('resize', movePill); document.fonts?.ready.then(movePill);
 
-prefs.apply(); $('device').textContent = device();
+prefs.apply(); $('device').textContent = device(); $('oslogo').innerHTML = logo(device());
 startBackground($('bg')); 
 // On anything that isn't a computer, ask once what it is. Settings can change it later.
 const begin = () => prefs.loading ? loader() : $('loader').remove();

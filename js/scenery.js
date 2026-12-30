@@ -1,7 +1,8 @@
 // The art for the Main tab: one entry per season. season.js handles the movement, snow piles and dragging.
 // back(c, e) paints the still picture; live(c, e, t) paints whatever moves behind the balls.
 // e has w, h, s (scale), gy (ground line), base(x) (ground height), pond [left, right], who (where the character stands).
-// For the frozen pond: deep (its depth), low (how much water has splashed out, 0 to 1), ice (times it was hit), cracks, edges(depth).
+// For the frozen pond: deep (its depth), low (how much water has splashed out, 0 to 1), ice (see ice.js), balls, edges(depth).
+import { paintIce } from './ice.js';
 const TAU = Math.PI * 2;
 const seeded = n => () => (n = Math.imul(n ^ n >>> 15, 2246822519) + 0x9e3779b9 | 0, ((n ^ n >>> 13) >>> 0) / 4294967296);
 const grad = (c, y0, y1, ...stops) => { const g = c.createLinearGradient(0, y0, 0, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
@@ -34,21 +35,8 @@ const leafy = (c, x, y, s, trunk, colors, seed) => {
   line(c, trunk, 17 * s, x, y + 6 * s, x - 3 * s, y - 80 * s); line(c, trunk, 8 * s, x - 2 * s, y - 62 * s, x - 38 * s, y - 112 * s); line(c, trunk, 8 * s, x - 2 * s, y - 70 * s, x + 36 * s, y - 118 * s);
   const r = seeded(seed); for (let i = 0; i < 64; i++) { const a = r() * TAU, d = Math.sqrt(r()), k = colors[Math.min(colors.length - 1, (d * .5 + (Math.sin(a) + 1) * .28) * -colors.length + colors.length | 0)]; dot(c, x + Math.cos(a) * d * 74 * s, y - 142 * s + Math.sin(a) * d * 52 * s, (13 + r() * 13) * s, k); }
 };
-// The frozen pond. Every slam adds cracks and lowers the water; the third one breaks the ice into floating pieces.
-const ice = (c, e, t) => {
-  const s = e.s, top = e.gy + e.deep * e.low, [a, b] = e.edges(e.deep * e.low), w = b - a, thick = 16 * s, skin = (y = top) => grad(c, y - 2, y + thick, '#f2fbff', '#b5def5cc', '#8fcbee66');
-  if (e.low) { c.save(); bowl(c, e); c.clip(); c.fillStyle = grad(c, e.gy, e.gy + e.deep, '#c3d6ee', '#7f9fcb', '#4a6c9d'); c.fillRect(e.pond[0], e.gy - 2, e.pond[1] - e.pond[0], top - e.gy + 2); c.restore(); }
-  swim(c, e, t, ['#ff9d5c', '#ffd36e', '#e7f1ff'], .16);
-  if (e.ice >= 3) {
-    c.strokeStyle = '#dff4ff'; c.lineWidth = 2.4 * s; c.beginPath(); for (let x = a; x <= b; x += 5) c.lineTo(x, top + Math.sin(x / (15 * s) + t * 2) * 2 * s); c.stroke();
-    for (let i = 0; i < 6; i++) { const k = w / 6, x = a + k * (i + .5) + Math.sin(t * .4 + i * 2) * 3 * s, h = k * (.3 + .1 * Math.sin(i * 5)), y = top + Math.sin(t * 1.7 + i * 1.9) * 2.4 * s; at(c, x, y, 1, Math.sin(t * 1.3 + i * 2.3) * .07 + (i % 2 ? .05 : -.05), () => { poly(c, skin(0), -h, -5 * s, h * .92, -6 * s, h, 4 * s, h * .6, thick * .8, -h * .7, thick * .7); line(c, '#fff', 2.2 * s, -h, -5 * s, h * .92, -6 * s); }); }
-    return;
-  }
-  poly(c, skin(), a - 3, top - 2, b + 3, top - 2, b - w * .025, top + thick, a + w * .025, top + thick); line(c, '#ffffff', 2.4 * s, a, top - 1, b, top - 1);
-  for (const [x, y] of [[.3, .05], [.7, -.04]]) line(c, '#ffffffaa', 1.4 * s, a + w * x, top, a + w * (x + y * .7), top + thick * .5, a + w * (x + y * .3), top + thick * .9);
-  for (const k of e.cracks) for (const ray of k.rays) { const p = [a + w * k.x, top - 1]; for (const [dx, dy] of ray) { const x = p.at(-2) + dx * s; if (x < a + 4 || x > b - 4) break; p.push(x, top + dy * thick); } line(c, '#1f5f94', 3 * s, ...p); line(c, '#ffffff', 1.3 * s, ...p.map((v, i) => i % 2 ? v - 1.2 * s : v)); }
-  const g = (t * .12 % 1.4) * w; if (g < w * .9 && !e.ice) { c.globalAlpha = .7; line(c, '#fff', 2 * s, a + g + 6, top + 4 * s, a + g + w * .07, top + 4 * s); c.globalAlpha = 1; }
-};
+// The frozen pond. The ice itself is in ice.js.
+const ice = (c, e, t) => { swim(c, e, t, ['#ff9d5c', '#ffd36e', '#e7f1ff'], .16); paintIce(c, e, t, bowl); };
 export const flower = (c, x, y, r, color, mid = '#ffd84d', turn = 0) => { for (let i = 0; i < 5; i++) { const a = turn + i * TAU / 5; dot(c, x + Math.cos(a) * r * .58, y + Math.sin(a) * r * .58, r * .47, color); } dot(c, x, y, r * .34, mid); };
 export const maple = (c, r, color) => { c.fillStyle = color; c.beginPath(); for (let i = 0; i < 11; i++) { const a = -Math.PI / 2 + (i - 5) * .5, d = r * (i % 2 ? 1 : .56); c.lineTo(Math.cos(a) * d, Math.sin(a) * d); } c.lineTo(0, r * .35); c.closePath(); c.fill(); line(c, color, r * .13, 0, 0, 0, r * .95); };
 const PETALS = ['#ff8fb8', '#ffffff', '#ffb1d0', '#c9a2ff', '#ffd2e2'], LEAVES = ['#e4572e', '#f2a541', '#c8361f', '#f7c948', '#a63d1c'];
@@ -68,7 +56,7 @@ export function dress(c, balls, t) { // [bottom, middle, head]
 export const SEASONS = {
   winter: {
     name: 'Winter', make: 'Make a snowball', tap: 'snowball',
-    hint: 'Hold the snow to scoop up a snowball, then roll it bigger. Stack three for a snowman, drop one from high up to smash it, or slam the pond to crack the ice.',
+    hint: 'Hold the snow to scoop up a snowball, then roll it bigger. Stack three for a snowman, drop one from high up to smash it, or slam the pond to crack the ice. Bigger snowballs crack it more.',
     lines: ['Let it snow.', 'Stay frosty.', 'Snow day energy.', 'Chill. You have time.', "There's snow place like this.", 'Cocoa first, homework second.', 'Brrr-illiant day to play.', 'Cold outside. Cozy in here.', 'Too cool for school? Nope.', 'Bundle up and play on.'],
     back(c, e) {
       c.fillStyle = grad(c, 0, e.gy, '#0d1b3d', '#23427d', '#5f86c0', '#c4d6ef'); c.fillRect(0, 0, e.w, e.h); const r = seeded(7), s = e.s;

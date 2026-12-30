@@ -63,7 +63,7 @@ input::placeholder,textarea::placeholder{color:#8aa39a}
 .track i{display:block;height:100%;width:100%;border-radius:6px;background:repeating-linear-gradient(115deg,var(--accent) 0 7px,color-mix(in srgb,var(--accent) 72%,#10211c) 7px 10px);transform:scaleX(var(--p,0));transform-origin:left}
 .status{display:flex;gap:12px;align-items:baseline}.status b{min-width:3.2ch;text-align:right;font-variant-numeric:tabular-nums;color:var(--accent)}
 
-.brand{display:flex;align-items:center;gap:12px;min-width:0}.about{white-space:nowrap;flex:none;font-size:.82rem;line-height:1.25;font-variant-numeric:tabular-nums}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}.about{display:flex;align-items:center;gap:.5em;white-space:nowrap;flex:none;font-size:.82rem;line-height:1.25;font-variant-numeric:tabular-nums}
 header .logo{overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%}
 header{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px 28px;padding:12px clamp(14px,3vw,36px);background:color-mix(in srgb,var(--board) 86%,transparent);backdrop-filter:blur(10px);border-bottom:1.5px solid var(--line)}
 nav{position:relative;display:flex;flex:none;max-width:100%;overflow-x:auto;scrollbar-width:none}
@@ -243,3 +243,4 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
 [data-screen=tablet] #daily{gap:14px}[data-screen=tablet] #daily button{flex-direction:row;text-align:left;gap:12px;width:min(270px,30vw);padding:8px 14px 8px 8px}[data-screen=tablet] #daily img{width:54px;height:54px}
 @media(orientation:portrait){[data-screen=tablet] #main .bar{left:50%;margin:0;gap:14px;bottom:max(22px,env(safe-area-inset-bottom))}}
 @media(orientation:landscape){[data-screen=tablet] #daily button{width:min(250px,20vw)}[data-screen=tablet] #cv{width:min(92vw,480px,calc((100dvh - 325px)*.8))}}
+#oslogo svg{display:block;width:2em;height:2em}.about{color:var(--dim)}#oslogo{color:var(--chalk)}
