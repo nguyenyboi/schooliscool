@@ -1,4 +1,4 @@
-import { $, el, calm, device } from './util.js';
+import { $, el, calm, exactDevice } from './util.js';
 import { startBackground } from './background.js';
 import { initGames, gameNames } from './arcade.js';
 import { initTools } from './tools.js';
@@ -92,7 +92,7 @@ names.forEach((n, i) => {
 addEventListener('popstate', () => show(fromHash() || 'main'));
 addEventListener('resize', movePill); document.fonts?.ready.then(movePill);
 
-prefs.apply(); $('device').textContent = device(); $('oslogo').innerHTML = logo(device());
+prefs.apply(); exactDevice().then(name => { $('device').textContent = name; $('oslogo').innerHTML = logo(name); });
 startBackground($('bg')); 
 // On anything that isn't a computer, ask once what it is. Settings can change it later.
 const begin = () => prefs.loading ? loader() : $('loader').remove();

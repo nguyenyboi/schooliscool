@@ -16,6 +16,15 @@ export function device(ua = navigator.userAgent, platform = navigator.userAgentD
   if (is(/Windows/)) return 'Windows'; if (is(/Mac/)) return 'Mac'; if (is(/Linux|X11/)) return 'Linux';
   return 'Unknown device';
 }
+// Browsers call Windows 10 and 11 the same thing in their user agent. Only navigator.userAgentData knows which it is (Chrome, Edge and Opera have it).
+export async function exactDevice() {
+  const name = device(), nt = navigator.userAgent.match(/Windows NT (\d+\.\d+)/)?.[1]; if (name !== 'Windows') return name;
+  try {
+    const { platformVersion } = await navigator.userAgentData.getHighEntropyValues(['platformVersion']), [big, small] = platformVersion.split('.').map(Number);
+    if (big >= 13) return 'Windows 11'; if (big > 0) return 'Windows 10'; const old = { 1: 'Windows 7', 2: 'Windows 8', 3: 'Windows 8.1' }[small]; if (old) return old;
+  } catch {}
+  return { '6.1': 'Windows 7', '6.2': 'Windows 8', '6.3': 'Windows 8.1', '10.0': 'Windows 10/11' }[nt] || 'Windows';
+}
 export const pick = a => a[Math.random() * a.length | 0];
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
