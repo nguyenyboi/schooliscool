@@ -9,8 +9,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = v => v * v * (3
 export function initSeason({ play }) {
   const still = $('scene'), cv = $('season'), sc = still.getContext('2d'), c = cv.getContext('2d'), root = $('main'), mood = $('mood'), hint = $('hint'), makeBtn = $('make');
   let S = SEASONS.winter, key = '', title = '', on = false, frame = 0, last = 0, t = 0, sharp = 1.5, cost = 0, W = 0, H = 0;
-  let pile = new Float32Array(1), logo = [], flakes = [], settled = [], balls = [], things = [], bits = [], built = false;
-  const COL = 4, e = { w: 0, h: 0, s: 1, gy: 0, top: 0, pond: [0, 0], who: 0, wave: 0, base: x => e.gy };
+  let pile = new Float32Array(1), logo = [], flakes = [], settled = [], balls = [], things = [], bits = [];
+  const COL = 4, e = { w: 0, h: 0, s: 1, gy: 0, top: 0, pond: [0, 0], deep: 0, low: 0, ice: 0, cracks: [], bed: x => 0, edges: d => [0, 0], who: 0, wave: 0, base: x => e.gy };
   const quiet = () => !prefs.motion || calm.matches && !prefs.season; // the device asks for less motion, unless a season was picked on purpose
   const winter = () => key === 'winter', wet = x => x > e.pond[0] && x < e.pond[1];
   const depth = x => winter() ? pile[clamp(x / COL | 0, 0, pile.length - 1)] : 0;
@@ -22,6 +22,9 @@ export function initSeason({ play }) {
     W = wide(); H = innerHeight; const s = clamp(Math.min(W / 1050, H / 760), .52, 1.3), gy = H * (W < 600 ? .85 : .83);
     Object.assign(e, { w: W, h: H, s, gy, top: document.querySelector('header').offsetHeight, pond: [W * .6, W * (W < 600 ? .97 : .88)], who: W * (W < 600 ? .17 : .15) });
     e.base = x => { const out = x < e.pond[0] ? e.pond[0] - x : x > e.pond[1] ? x - e.pond[1] : 0; return gy - 3 * s + smooth(clamp(out / (90 * s), 0, 1)) * (-6 * s + Math.sin(x / (170 * s) + 1) * 8 * s + Math.sin(x / (70 * s)) * 3 * s); };
+    e.deep = Math.min(H - gy - 14, 92 * s); // how deep the pond is at x, following the curve it's drawn with
+    const [p, q] = e.pond, w = q - p, bed = new Float32Array(Math.ceil(w / 2) + 2); for (let i = 0, k = 0; i <= 400; i++) { const u = i / 400, v = 1 - u, x = (3 * v * v * u * .06 + 3 * v * u * u * .2 + u ** 3 * .5) * w, y = (3 * v * v * u * .8 + 3 * v * u * u + u ** 3) * e.deep; while (k <= x) bed[k++] = y; if (i === 400) while (k < bed.length) bed[k++] = e.deep; }
+    e.bed = x => bed[clamp(Math.min(x - p, q - x) | 0, 0, bed.length - 1)]; e.edges = d => { let k = 0; while (k < bed.length - 1 && bed[k] < d) k++; return [p + k, q - k]; };
     const d = Math.min(devicePixelRatio || 1, sharp); cv.style.width = still.style.width = W + 'px'; for (const [v, k] of [[still, Math.min(devicePixelRatio || 1, 2)], [cv, d]]) { v.width = W * k; v.height = H * k; v.getContext('2d').setTransform(k, 0, 0, k, 0, 0); }
     sc.clearRect(0, 0, W, H); S.back(sc, e); lettering();
     pile = Float32Array.from({ length: Math.ceil(W / COL) + 1 }, (_, i) => wet(i * COL) ? 0 : (7 + 3 * Math.sin(i / 9) + 2 * Math.sin(i / 3.7)) * s);
@@ -77,44 +80,65 @@ export function initSeason({ play }) {
   }
   const free = () => { let x; for (let i = 0; i < 20; i++) { x = W * (.25 + Math.random() * .33); if (!things.some(o => Math.abs(o.x - x) < 40 * e.s) && !balls.some(b => Math.abs(b.x - x) < b.r + radius() + 12 * e.s)) break; } return x; };
   const plant = x => { if (wet(x)) x = e.pond[0] - 20 * e.s - Math.random() * 60 * e.s; things.push({ x, g: 0, k: key === 'spring' ? pick(['#ff7fb0', '#ffffff', '#ffd23f', '#c08bff', '#ff8a5c', '#7fc8ff']) : '', r: .75 + Math.random() * .5, sway: 0, hit: 0 }); if (things.length > (key === 'spring' ? 70 : 9)) things.shift(); };
-  const make = () => { if (S.tap === 'flower') for (let i = 0; i < 3; i++) plant(free()); else if (S.tap === 'castle') plant(free()); else addBall(free(), e.top + 30); wake(); };
+  const reset = () => { if (hold) { hold = null; cv.classList.remove('hold'); } key = ''; setup(); };
+  // New snowballs drop from low down, so they survive the landing.
+  const make = () => { if (S.tap === 'flower') for (let i = 0; i < 3; i++) plant(free()); else if (S.tap === 'castle') plant(free()); else { const x = free(); addBall(x, winter() ? e.base(x) - depth(x) - radius() - 90 * e.s : e.top + 30); } wake(); };
   const puff = (x, y, n, color, force = 120) => { for (let i = 0; i < n && bits.length < 260; i++) { const a = Math.random() * 6.28, v = force * (.3 + Math.random() * .7); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .8 - force * .5, r: (1.4 + Math.random() * 3) * e.s, l: .5 + Math.random() * .6, c: color }); } };
   const toss = (x, y, r, vx, force = 1) => { // kick up petals and leaves
     for (let i = settled.length - 1; i >= 0; i--) { const o = settled[i]; if (Math.abs(o.x - x) < r && Math.abs(o.y - y) < r * 1.2 && Math.random() < .5) { settled.splice(i, 1); flakes.push({ ...fresh(), ...o, z: .8, vx: vx * (.2 + Math.random() * .4) + (Math.random() - .5) * 90 * force, vy: (-60 - Math.random() * 190) * force * e.s, loose: 1 }); } }
   };
 
+  // A snowball that lands too hard falls apart into a heap, which you can scoop up again.
+  function crumble(b, f) {
+    b.dead = true; const kid = above(b); if (kid) { kid.on = null; kid.dropped = true; kid.vy = 0; } if (hold?.b === b) { hold = null; cv.classList.remove('hold'); }
+    for (let i = 0; i < pile.length; i++) { const d = (i * COL - b.x) / (b.r * 1.15); if (Math.abs(d) < 2.6 && !wet(i * COL)) pile[i] = Math.max(pile[i], Math.min(80 * e.s, pile[i] + b.r * .72 * Math.exp(-d * d) * (1 + .12 * Math.sin(i * 1.7)))); }
+    puff(b.x, f - b.r * .5, 26, '#fff', 210); for (let i = 0; i < 12; i++) bits.push({ x: b.x + (Math.random() - .5) * b.r, y: f - Math.random() * b.r, vx: (Math.random() - .5) * 340, vy: -60 - Math.random() * 230, r: b.r * (.1 + Math.random() * .13), l: 3, c: '#f4f9ff', snow: 1 });
+  }
+  // Something hits the pond hard. Each hit throws out more water than the one before.
+  function slam(b, speed) {
+    const now = performance.now(); if (now < (b.wait || 0)) return; b.wait = now + 350; const frozen = winter() && e.ice < 3, power = clamp(speed / (1100 * e.s) * Math.sqrt(b.r / (24 * e.s)), .7, 1.9), top = e.gy + e.deep * e.low, times = winter() ? e.ice : 0;
+    for (let i = 0, n = Math.round(34 * power * (1 + times * .55)); i < n; i++) { const side = Math.random() * 2 - 1; bits.push({ x: b.x + side * b.r * .8, y: top - 3, vx: side * (120 + Math.random() * 190) * e.s * power, vy: -(230 + Math.random() * 330 + times * 45) * e.s * Math.sqrt(power), r: (1.6 + Math.random() * 3) * e.s, l: 3, c: pick(['#dff4ff', '#8fd0f2', '#5fb2e2']), wet: 1 }); }
+    if (!winter()) return; e.low = Math.min(.62, e.low + (.06 + Math.min(e.ice, 4) * .03) * power);
+    if (frozen) { const [p, q] = e.edges(e.deep * e.low); e.cracks.push({ x: clamp((b.x - p) / (q - p), .04, .96), rays: Array.from({ length: 8 + e.ice * 4 }, (_, i) => { const way = i % 2 ? 1 : -1; let y = 0; return Array.from({ length: 2 + Math.random() * (3 + e.ice * 2) }, () => [way * (5 + Math.random() * 17), y = clamp(y + (Math.random() - .3) * .75, .05, .95)]); }) }); puff(b.x, top, 16, '#eaf8ff', 190); }
+    if (++e.ice === 3) { mood.textContent = 'The ice broke!'; swapAt = t + 8; puff(b.x, top, 34, '#eaf8ff', 260); }
+  }
+
   // ---- movement ----
-  const floorAt = b => { if (!winter() && wet(b.x)) { const [p, q] = e.pond, edge = clamp(Math.min(b.x - p, q - b.x) / (40 * e.s), 0, 1); return e.gy + b.r * (key === 'summer' ? .3 : .6) * edge + Math.sin(t * 2 + b.x / 40) * 2 * edge; } return e.base(b.x) - depth(b.x) * .75; };
+  const open = () => !winter() || e.ice >= 3; // liquid water rather than ice
+  const floorAt = (b, x = b.x) => { if (wet(x)) { const [p, q] = e.pond, edge = clamp(Math.min(x - p, q - x) / (40 * e.s), 0, 1), top = e.gy + e.deep * e.low; return Math.min(e.gy + Math.max(e.bed(x), e.low ? 0 : 99), open() ? top + b.r * (key === 'summer' ? .3 : .6) * edge + Math.sin(t * 2 + x / 40) * 2 * edge : top - 2); } return e.base(x) - depth(x) * .75; };
   const above = b => balls.find(o => o.on === b), bottom = b => { while (b.on) b = b.on; return b; }, tall = b => { let n = 1; b = bottom(b); while (b = above(b)) n++; return n; };
   const canStack = (a, b) => a !== b && !a.on && !b.held && !above(b) && !b.dropped && bottom(b) !== bottom(a) && a.r <= b.r * 1.2 && a.r > b.r * .3 && tall(a) + tall(b) <= 3 && (winter() || key === 'autumn');
-  function stack(a, b) { a.on = b; a.vx = a.vy = 0; a.dropped = false; puff(b.x, b.y - b.r, 8, winter() ? '#fff' : '#ffb35c', 70); if (winter() && tall(a) === 3) { mood.textContent = 'You built a snowman!'; swapAt = t + 9; built = true; puff(a.x, a.y, 40, '#fff', 190); } }
+  function stack(a, b) { a.on = b; a.vx = a.vy = 0; a.dropped = false; puff(b.x, b.y - b.r, 8, winter() ? '#fff' : '#ffb35c', 70); if (winter() && tall(a) === 3) { mood.textContent = 'You built a snowman!'; swapAt = t + 9; puff(a.x, a.y, 40, '#fff', 190); } }
   function physics(dt) {
     for (const b of balls) {
-      if (b.on) continue; const s = e.s;
-      if (b.held) { const k = Math.min(1, dt * 22), ox = b.x, oy = b.y; b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k; b.x = clamp(b.x, b.r, W - b.r); b.y = Math.min(b.y, floorAt(b) - b.r * .96); b.vx = b.vx * .7 + (b.x - ox) / dt * .3; b.vy = b.vy * .7 + (b.y - oy) / dt * .3; b.a += (b.x - ox) / b.r * .5; if (b.scoop && b.r < 27 * s) b.r += dt * 13 * s; if (b.y > floorAt(b) - b.r * 1.1) gather(b, Math.abs(b.x - ox)); knock(b); continue; }
+      if (b.on || b.dead) continue; const s = e.s;
+      if (b.held) { const k = Math.min(1, dt * 22), ox = b.x, oy = b.y; b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k; b.x = clamp(b.x, b.r, W - b.r); b.rush = Math.max((b.y - oy) / dt, (b.rush || 0) * Math.exp(-9 * dt)); const f = floorAt(b); if (b.y > f - b.r * .96) { b.y = f - b.r * .96; if (winter() && !b.scoop && b.rush > 1500 * s && oy < b.y - .5) { const hard = b.rush; b.rush = 0; if (wet(b.x)) slam(b, hard * .7); else { crumble(b, f); continue; } } } b.vx = b.vx * .7 + (b.x - ox) / dt * .3; b.vy = b.vy * .7 + (b.y - oy) / dt * .3; b.a += (b.x - ox) / b.r * .5; if (b.scoop && b.r < 27 * s) b.r += dt * 13 * s; if (b.y > floorAt(b) - b.r * 1.1) gather(b, Math.abs(b.x - ox)); knock(b); continue; }
       b.vy += 1700 * s * dt; b.x += b.vx * dt; b.y += b.vy * dt;
       if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * .55; } if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .55; }
       if (b.y < -400) b.vy = Math.max(b.vy, 0);
-      const f = floorAt(b), pond = wet(b.x), bounce = { winter: .12, spring: .58, summer: .72, autumn: .22 }[key];
+      const f = floorAt(b), pond = wet(b.x), liquid = pond && open(), bounce = { winter: pond ? .3 : .12, spring: .58, summer: .72, autumn: .22 }[key];
       if (b.y + b.r * .96 >= f) {
-        const hit = b.vy; b.y = f - b.r * .96; b.vy = hit > 130 * s ? -hit * (pond && !winter() ? .2 : bounce) : 0; b.dropped = false;
-        if (hit > 260 * s) { puff(b.x, f, Math.min(22, hit / 45), pond && !winter() ? '#d9f6ff' : { winter: '#fff', spring: '#8fd97f', summer: '#ffe3a3', autumn: '#c98d3f' }[key], hit * .22); toss(b.x, f, b.r * 1.8, b.vx, 1); }
-        const lean = pond ? 0 : (e.base(b.x + 6) - e.base(b.x - 6)) / 12, drag = pond ? (winter() ? .16 : 1.1) : { winter: 1.5, spring: .7, summer: .75, autumn: .95 }[key];
+        const hit = b.vy; if (hit > (liquid ? 520 : 780) * s && pond) slam(b, hit); else if (winter() && hit > 780 * s) { crumble(b, f); continue; }
+        b.y = f - b.r * .96; b.vy = hit > 130 * s ? -hit * (liquid ? .2 : bounce) : 0; b.dropped = false;
+        if (hit > 260 * s) { puff(b.x, f, Math.min(22, hit / 45), liquid ? '#d9f6ff' : { winter: '#fff', spring: '#8fd97f', summer: '#ffe3a3', autumn: '#c98d3f' }[key], hit * .22); toss(b.x, f, b.r * 1.8, b.vx, 1); }
+        const lean = pond ? (e.low ? clamp((floorAt(b, b.x + 6) - floorAt(b, b.x - 6)) / 12, -1, 1) * (Math.min(b.x - e.pond[0], e.pond[1] - b.x) > 8 ? 1 : 0) : 0) : (e.base(b.x + 6) - e.base(b.x - 6)) / 12, drag = pond ? (liquid ? 1.1 : .16) : { winter: 1.5, spring: .7, summer: .75, autumn: .95 }[key];
         b.vx += lean * 700 * s * dt; b.vx *= Math.exp(-drag * dt); if (Math.abs(b.vx) < 7 && Math.abs(lean) < .16) b.vx = 0;
-        const moved = b.vx * dt; if (!(pond && winter())) b.a += moved / b.r; else b.a += moved / b.r * .25; // it slides on ice
+        const moved = b.vx * dt; if (!pond || liquid) b.a += moved / b.r; else b.a += moved / b.r * .25; // it slides on ice
         gather(b, Math.abs(moved)); if (Math.abs(b.vx) > 40) { toss(b.x + Math.sign(b.vx) * b.r * .5, f, b.r * .8, b.vx, .55); for (const o of things) if (Math.abs(o.x - b.x) < b.r + 14 * s) { o.sway = clamp(b.vx / 260, -1.3, 1.3); if (S.tap === 'castle' && Math.abs(b.vx) > 150 && !o.hit) { o.hit = 1; puff(o.x, e.base(o.x) - 20 * s, 40, '#f0c878', 170); b.vx *= .6; } } }
       } else b.a += b.vx * dt / b.r * .6;
       knock(b);
     }
+    balls = balls.filter(b => !b.dead);
     things = things.filter(o => !(o.hit && (o.hit += dt * 3) > 2));
     for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) { // bumping into each other
-      const a = balls[i], b = balls[j]; if (bottom(a) === bottom(b)) continue; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, over = a.r + b.r - d; if (over <= 0) continue;
+      const a = balls[i], b = balls[j]; if (a.dead || b.dead || bottom(a) === bottom(b)) continue; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, over = a.r + b.r - d; if (over <= 0) continue;
       const hi = a.y < b.y ? a : b, lo = hi === a ? b : a; if (hi.held && lo.y - hi.y > lo.r * .25 && canStack(hi, lo)) continue; // about to be stacked
-      if (hi.dropped && !hi.held && Math.abs(dx) < lo.r * .8 && lo.y - hi.y > lo.r * .5 && canStack(hi, lo)) { stack(hi, lo); continue; }
+      if (hi.dropped && !hi.held && Math.abs(dx) < lo.r * .8 && lo.y - hi.y > lo.r * .5 && canStack(hi, lo)) { if (winter() && hi.vy > 780 * e.s) crumble(hi, lo.y - lo.r); else stack(hi, lo); continue; }
       const nx = dx / d, ny = dy / d, ma = a.held || a.on || above(a) ? 1e6 : a.r ** 2, mb = b.held || b.on || above(b) ? 1e6 : b.r ** 2, sum = ma + mb; if (ma === 1e6 && mb === 1e6) continue;
       if (ma < 1e6) { a.x -= nx * over * mb / sum; a.y -= ny * over * mb / sum; } if (mb < 1e6) { b.x += nx * over * ma / sum; b.y += ny * over * ma / sum; }
       const v = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny; if (v < 0) { const p = -1.45 * v / sum; if (ma < 1e6) { a.vx -= p * mb * nx; a.vy -= p * mb * ny; } if (mb < 1e6) { b.vx += p * ma * nx; b.vy += p * ma * ny; } }
     }
+    balls = balls.filter(b => !b.dead);
     for (const b of balls) if (!b.on) { let p = b, n; while (n = above(p)) { n.x = p.x + (n.x - p.x) * Math.exp(-14 * dt); n.y = p.y - (p.r + n.r) * .8; n.vx = p.vx; p = n; } }
   }
   // A rolling snowball picks up the snow under it and leaves a trail.
@@ -127,7 +151,7 @@ export function initSeason({ play }) {
     if (!winter()) return; const fast = Math.hypot(b.vx, b.vy); if (fast < 160) return;
     for (const l of logo) if (b.y + b.r > l.y0 && b.y - b.r < l.y1) for (let i = Math.max(0, b.x - b.r | 0); i < Math.min(W, b.x + b.r); i++) if (l.cap[i] > l.z * .02 && Math.abs(l.tops[i] - b.y) < b.r + 14) { if (i % 5 === 0 && bits.length < 260) bits.push({ x: i, y: l.tops[i] - l.cap[i] / 2, vx: b.vx * .15 + (Math.random() - .5) * 60, vy: -Math.random() * 60, r: (2 + Math.random() * 3.5) * e.s, l: 2, c: '#fff', snow: 1 }); l.cap[i] *= .12; }
   }
-  const heap = (x, much) => { const m = x / COL | 0; for (let i = m - 3; i <= m + 3; i++) if (i >= 0 && i < pile.length && !wet(i * COL)) pile[i] = Math.min(deepest(), pile[i] + much * (1 - Math.abs(i - m) / 4)); for (let i = Math.max(1, m - 5); i < Math.min(pile.length - 1, m + 5); i++) if (!wet((i - 1) * COL) && !wet((i + 1) * COL)) pile[i] += ((pile[i - 1] + pile[i + 1]) / 2 - pile[i]) * .22; };
+  const heap = (x, much) => { const m = x / COL | 0; for (let i = m - 3; i <= m + 3; i++) if (i >= 0 && i < pile.length && !wet(i * COL) && pile[i] < deepest()) pile[i] += much * (1 - Math.abs(i - m) / 4); for (let i = Math.max(1, m - 5); i < Math.min(pile.length - 1, m + 5); i++) if (!wet((i - 1) * COL) && !wet((i + 1) * COL)) pile[i] += ((pile[i - 1] + pile[i + 1]) / 2 - pile[i]) * .22; };
   function fall(dt) {
     const wind = Math.sin(t * .13) * 14 * e.s;
     for (let i = flakes.length - 1; i >= 0; i--) {
@@ -142,7 +166,7 @@ export function initSeason({ play }) {
       if (landed) { if (f.loose || flakes.length > 190) flakes.splice(i, 1); else flakes[i] = fresh(); }
     }
     const most = Math.min(420, W / 3.4); while (settled.length > most) settled.splice(Math.random() * settled.length / 2 | 0, 1);
-    for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.l -= dt; b.vy += 620 * e.s * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.l < 0 || b.y > e.base(b.x) + 6) { if (b.snow) heap(b.x, 1.2 * e.s); bits.splice(i, 1); } }
+    for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.l -= dt; b.vy += 620 * e.s * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.l < 0 || b.y > e.base(b.x) + 6) { const m = clamp(b.x / COL | 0, 0, pile.length - 1); if (b.snow) heap(b.x, 1.2 * e.s); else if (b.wet && winter()) pile[m] *= .93; bits.splice(i, 1); } }
   }
 
   // ---- painting ----
@@ -167,7 +191,7 @@ export function initSeason({ play }) {
     for (const b of balls) { if (!b.on) oval(c, b.x, floorAt(b) + 1, b.r * .8 * clamp(1 - (floorAt(b) - b.y - b.r) / 400, .2, 1), 4 * e.s, '#10203a33'); at(c, b.x, b.y, 1, 0, () => S.ball(c, b.r, b.a)); }
     if (winter()) for (const b of balls) if (!b.on && tall(b) === 3) { const m = above(b); dress(c, [b, m, above(m)], t); }
     for (const f of flakes) { if (winter()) { c.globalAlpha = .45 + f.z * .5; dot(c, f.x, f.y, (1 + f.z * 2.3) * e.s, '#fff'); } else if (S.bits) at(c, f.x, f.y, 1, f.a, () => S.bit(c, f.r * (.6 + f.z * .4), f.k)); else { c.globalAlpha = .3 + .4 * Math.sin(t * 1.4 + f.p) ** 2; dot(c, f.x, f.y, 2.2 * f.z * e.s, '#fffbd0'); } c.globalAlpha = 1; }
-    for (const b of bits) { c.globalAlpha = Math.min(1, b.l * 2.5); dot(c, b.x, b.y, b.r, b.c); } c.globalAlpha = 1;
+    for (const b of bits) { c.globalAlpha = Math.min(1, b.l * 2.5); if (b.wet) line(c, b.c, b.r * 1.5, b.x, b.y, b.x - b.vx * .022, b.y - b.vy * .022); else dot(c, b.x, b.y, b.r, b.c); } c.globalAlpha = 1;
   }
 
   // ---- running ----
@@ -183,8 +207,8 @@ export function initSeason({ play }) {
   const wake = () => { if (!frame && on) { last = performance.now(); frame = requestAnimationFrame(loop); } };
   function setup() {
     const k = prefs.seasonNow(); if (k === key && title === prefs.name && W === wide() && Math.abs(H - innerHeight) < 90) return;
-    const changed = k !== key, sameWidth = W; key = k; S = SEASONS[k]; title = prefs.name; layout();
-    if (changed) { balls = []; things = []; bits = []; shown = []; built = false; makeBtn.textContent = S.make; hint.textContent = S.hint; root.setAttribute('aria-label', `${S.name} scene`); addBall(W * .42, e.gy - radius() * 1.2); if (winter()) addBall(W * .51, e.gy - 40, 14 * e.s); if (key === 'autumn') { addBall(W * .5, e.gy - 40, 20 * e.s); addBall(W * .32, e.gy - 40, 24 * e.s); } if (key === 'spring') for (let i = 0; i < W / 110; i++) { plant(W * (.24 + Math.random() * .34)); things.at(-1).g = 1; } if (key === 'summer') { plant(W * .33); things.at(-1).g = 1; } say(); }
+    const changed = k !== key, sameWidth = W; if (changed) { e.low = e.ice = 0; e.cracks = []; } key = k; S = SEASONS[k]; title = prefs.name; layout();
+    if (changed) { balls = []; things = []; bits = []; shown = []; e.low = e.ice = e.wave = 0; e.cracks = []; makeBtn.textContent = S.make; hint.textContent = S.hint; root.setAttribute('aria-label', `${S.name} scene`); addBall(W * .42, e.gy - radius() * 1.2); if (winter()) addBall(W * .51, e.gy - 40, 14 * e.s); if (key === 'autumn') { addBall(W * .5, e.gy - 40, 20 * e.s); addBall(W * .32, e.gy - 40, 24 * e.s); } if (key === 'spring') for (let i = 0; i < W / 110; i++) { plant(W * (.24 + Math.random() * .34)); things.at(-1).g = 1; } if (key === 'summer') { plant(W * .33); things.at(-1).g = 1; } say(); }
     else for (const b of balls) { b.x = clamp(b.x * W / (sameWidth || W), b.r, W - b.r); b.y = Math.min(b.y, e.gy - b.r); }
     wake();
   }
@@ -197,7 +221,7 @@ export function initSeason({ play }) {
   cv.onpointerdown = ev => {
     if (hold || ev.button) return; const p = spot(ev); from = [p]; let b = under(p); cv.setPointerCapture(ev.pointerId);
     if (!b && Math.abs(p.x - e.who) < 48 * e.s && p.y > e.gy - 150 * e.s && p.y < e.gy + 6) { e.wave = 1.6; return; }
-    if (!b && p.y > e.gy - 34 * e.s && !wet(p.x)) {
+    if (!b && p.y > Math.min(e.gy - 34 * e.s, e.base(p.x) - depth(p.x) - 6) && !wet(p.x)) {
       if (S.tap === 'snowball') { b = addBall(p.x, Math.min(p.y, e.base(p.x) - 10), 9 * e.s, { scoop: true }); puff(p.x, e.base(p.x) - 4, 10, '#fff', 80); for (let i = Math.max(0, (p.x - 14 * e.s) / COL | 0); i < Math.min(pile.length, (p.x + 14 * e.s) / COL); i++) pile[i] *= .4; }
       else if (S.tap === 'leaves') { toss(p.x, e.base(p.x), 70 * e.s, 0, 1.5); for (let i = 0; i < 6; i++) flakes.push({ ...fresh(), x: p.x, y: e.base(p.x) - 8, z: .8, vx: (Math.random() - .5) * 260, vy: (-120 - Math.random() * 180) * e.s, loose: 1 }); }
       else plant(p.x);
@@ -222,7 +246,7 @@ export function initSeason({ play }) {
   };
   cv.onpointerup = cv.onpointercancel = cv.onlostpointercapture = drop; cv.onpointerleave = () => { if (!hold) from = null; };
   cv.onkeydown = ev => { const b = balls.findLast(b => !b.on && !above(b)), way = { ArrowLeft: -1, ArrowRight: 1 }[ev.key]; if (b && way) { b.vx += way * 150 * e.s; ev.preventDefault(); } else if (b && (ev.key === 'ArrowUp' || ev.key === ' ')) { if (b.vy === 0) b.vy = -620 * e.s; ev.preventDefault(); } else if (ev.key === 'Enter') { make(); ev.preventDefault(); } };
-  makeBtn.onclick = make; $('goplay').onclick = play;
+  makeBtn.onclick = make; $('reset').onclick = reset; $('goplay').onclick = play;
   let timer; addEventListener('resize', () => { if (!on) return; clearTimeout(timer); timer = setTimeout(setup, 120); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   document.fonts?.load('900 100px Figtree').then(() => { title = null; if (on) setup(); }).catch(() => {}); // the logo needs the font first
   return { show() { on = true; setup(); wake(); }, hide() { on = false; if (hold) { hold.b.held = false; hold = null; } } };

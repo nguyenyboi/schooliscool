@@ -1,6 +1,7 @@
 // The art for the Main tab: one entry per season. season.js handles the movement, snow piles and dragging.
 // back(c, e) paints the still picture; live(c, e, t) paints whatever moves behind the balls.
 // e has w, h, s (scale), gy (ground line), base(x) (ground height), pond [left, right], who (where the character stands).
+// For the frozen pond: deep (its depth), low (how much water has splashed out, 0 to 1), ice (times it was hit), cracks, edges(depth).
 const TAU = Math.PI * 2;
 const seeded = n => () => (n = Math.imul(n ^ n >>> 15, 2246822519) + 0x9e3779b9 | 0, ((n ^ n >>> 13) >>> 0) / 4294967296);
 const grad = (c, y0, y1, ...stops) => { const g = c.createLinearGradient(0, y0, 0, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
@@ -19,10 +20,10 @@ const hills = (c, e, y, tall, color, seed, rough = 1) => {
 const cloud = (c, x, y, s, color) => { c.fillStyle = color; c.beginPath(); for (const [a, b, r] of [[-46, 4, 20], [-20, -10, 28], [16, -14, 32], [46, 2, 22], [0, 6, 26]]) { c.moveTo((x + a * s) + r * s, y + b * s); c.arc(x + a * s, y + b * s, r * s, 0, TAU); } c.fill(); };
 const ground = (c, e, ...colors) => { c.fillStyle = grad(c, e.gy - 20 * e.s, e.h, ...colors); c.beginPath(); c.moveTo(0, e.h); for (let x = 0; x <= e.w + 4; x += 4) c.lineTo(x, e.base(x)); c.lineTo(e.w + 4, e.h); c.fill(); };
 // The pond, seen from the side: a bowl cut into the ground.
-const bowl = (c, e) => { const [a, b] = e.pond, d = Math.min(e.h - e.gy - 14, 92 * e.s), w = b - a; c.beginPath(); c.moveTo(a, e.gy); c.bezierCurveTo(a + w * .06, e.gy + d * .8, a + w * .2, e.gy + d, a + w * .5, e.gy + d); c.bezierCurveTo(a + w * .8, e.gy + d, a + w * .94, e.gy + d * .8, b, e.gy); c.closePath(); return d; };
+const bowl = (c, e) => { const [a, b] = e.pond, d = e.deep, w = b - a; c.beginPath(); c.moveTo(a, e.gy); c.bezierCurveTo(a + w * .06, e.gy + d * .8, a + w * .2, e.gy + d, a + w * .5, e.gy + d); c.bezierCurveTo(a + w * .8, e.gy + d, a + w * .94, e.gy + d * .8, b, e.gy); c.closePath(); return d; };
 const water = (c, e, top, bottom, rim) => { const d = bowl(c, e); c.lineWidth = 8 * e.s; c.strokeStyle = rim; c.stroke(); c.fillStyle = grad(c, e.gy, e.gy + d, top, bottom); c.fill(); return d; };
 const fish = (c, x, y, s, way, color, t) => at(c, x, y, s, 0, () => { c.scale(way, 1); const w = Math.sin(t * 5 + x) * 3; poly(c, color, -9, 0, -19, -7 + w, -16, w, -19, 7 + w); oval(c, 0, 0, 12, 6.5, color); dot(c, 6, -1.5, 1.4, '#10212c'); });
-const swim = (c, e, t, colors, speed) => { const [a, b] = e.pond, w = b - a; colors.forEach((k, i) => { const p = t * speed * (1 + i * .23) + i * 2.1; fish(c, a + w * (.5 + .27 * Math.sin(p)), e.gy + (34 + i * 13) * e.s, .85 * e.s, Math.cos(p) > 0 ? 1 : -1, k, t); }); };
+const swim = (c, e, t, colors, speed) => { const [a, b] = e.pond, w = b - a, left = 1 - e.low; colors.forEach((k, i) => { const p = t * speed * (1 + i * .23) + i * 2.1; fish(c, a + w * (.5 + .27 * Math.sqrt(left) * Math.sin(p)), e.gy + e.deep * e.low + (34 + i * 13) * e.s * left + 5 * e.s * e.low, .85 * e.s, Math.cos(p) > 0 ? 1 : -1, k, t); }); };
 const ripples = (c, e, t, color) => { const [a, b] = e.pond, w = b - a; c.strokeStyle = color; c.lineWidth = 2 * e.s; c.beginPath(); for (let x = a + 3; x <= b - 3; x += 5) c.lineTo(x, e.gy + 1 + Math.sin(x / (15 * e.s) + t * 1.6) * 1.8 * e.s * Math.min(1, (x - a) / 30, (b - x) / 30)); c.stroke(); c.globalAlpha = .4; for (let i = 0; i < 4; i++) { const x = a + w * (.2 + .17 * i) + Math.sin(t * .5 + i) * 8; line(c, color, 2 * e.s, x, e.gy + (10 + i % 2 * 8) * e.s, x + w * .08, e.gy + (10 + i % 2 * 8) * e.s); } c.globalAlpha = 1; };
 
 const pine = (c, x, y, s, dark, snow) => {
@@ -32,6 +33,21 @@ const pine = (c, x, y, s, dark, snow) => {
 const leafy = (c, x, y, s, trunk, colors, seed) => {
   line(c, trunk, 17 * s, x, y + 6 * s, x - 3 * s, y - 80 * s); line(c, trunk, 8 * s, x - 2 * s, y - 62 * s, x - 38 * s, y - 112 * s); line(c, trunk, 8 * s, x - 2 * s, y - 70 * s, x + 36 * s, y - 118 * s);
   const r = seeded(seed); for (let i = 0; i < 64; i++) { const a = r() * TAU, d = Math.sqrt(r()), k = colors[Math.min(colors.length - 1, (d * .5 + (Math.sin(a) + 1) * .28) * -colors.length + colors.length | 0)]; dot(c, x + Math.cos(a) * d * 74 * s, y - 142 * s + Math.sin(a) * d * 52 * s, (13 + r() * 13) * s, k); }
+};
+// The frozen pond. Every slam adds cracks and lowers the water; the third one breaks the ice into floating pieces.
+const ice = (c, e, t) => {
+  const s = e.s, top = e.gy + e.deep * e.low, [a, b] = e.edges(e.deep * e.low), w = b - a, thick = 16 * s, skin = (y = top) => grad(c, y - 2, y + thick, '#f2fbff', '#b5def5cc', '#8fcbee66');
+  if (e.low) { c.save(); bowl(c, e); c.clip(); c.fillStyle = grad(c, e.gy, e.gy + e.deep, '#c3d6ee', '#7f9fcb', '#4a6c9d'); c.fillRect(e.pond[0], e.gy - 2, e.pond[1] - e.pond[0], top - e.gy + 2); c.restore(); }
+  swim(c, e, t, ['#ff9d5c', '#ffd36e', '#e7f1ff'], .16);
+  if (e.ice >= 3) {
+    c.strokeStyle = '#dff4ff'; c.lineWidth = 2.4 * s; c.beginPath(); for (let x = a; x <= b; x += 5) c.lineTo(x, top + Math.sin(x / (15 * s) + t * 2) * 2 * s); c.stroke();
+    for (let i = 0; i < 6; i++) { const k = w / 6, x = a + k * (i + .5) + Math.sin(t * .4 + i * 2) * 3 * s, h = k * (.3 + .1 * Math.sin(i * 5)), y = top + Math.sin(t * 1.7 + i * 1.9) * 2.4 * s; at(c, x, y, 1, Math.sin(t * 1.3 + i * 2.3) * .07 + (i % 2 ? .05 : -.05), () => { poly(c, skin(0), -h, -5 * s, h * .92, -6 * s, h, 4 * s, h * .6, thick * .8, -h * .7, thick * .7); line(c, '#fff', 2.2 * s, -h, -5 * s, h * .92, -6 * s); }); }
+    return;
+  }
+  poly(c, skin(), a - 3, top - 2, b + 3, top - 2, b - w * .025, top + thick, a + w * .025, top + thick); line(c, '#ffffff', 2.4 * s, a, top - 1, b, top - 1);
+  for (const [x, y] of [[.3, .05], [.7, -.04]]) line(c, '#ffffffaa', 1.4 * s, a + w * x, top, a + w * (x + y * .7), top + thick * .5, a + w * (x + y * .3), top + thick * .9);
+  for (const k of e.cracks) for (const ray of k.rays) { const p = [a + w * k.x, top - 1]; for (const [dx, dy] of ray) { const x = p.at(-2) + dx * s; if (x < a + 4 || x > b - 4) break; p.push(x, top + dy * thick); } line(c, '#1f5f94', 3 * s, ...p); line(c, '#ffffff', 1.3 * s, ...p.map((v, i) => i % 2 ? v - 1.2 * s : v)); }
+  const g = (t * .12 % 1.4) * w; if (g < w * .9 && !e.ice) { c.globalAlpha = .7; line(c, '#fff', 2 * s, a + g + 6, top + 4 * s, a + g + w * .07, top + 4 * s); c.globalAlpha = 1; }
 };
 export const flower = (c, x, y, r, color, mid = '#ffd84d', turn = 0) => { for (let i = 0; i < 5; i++) { const a = turn + i * TAU / 5; dot(c, x + Math.cos(a) * r * .58, y + Math.sin(a) * r * .58, r * .47, color); } dot(c, x, y, r * .34, mid); };
 export const maple = (c, r, color) => { c.fillStyle = color; c.beginPath(); for (let i = 0; i < 11; i++) { const a = -Math.PI / 2 + (i - 5) * .5, d = r * (i % 2 ? 1 : .56); c.lineTo(Math.cos(a) * d, Math.sin(a) * d); } c.lineTo(0, r * .35); c.closePath(); c.fill(); line(c, color, r * .13, 0, 0, 0, r * .95); };
@@ -52,7 +68,7 @@ export function dress(c, balls, t) { // [bottom, middle, head]
 export const SEASONS = {
   winter: {
     name: 'Winter', make: 'Make a snowball', tap: 'snowball',
-    hint: 'Hold the snow to scoop up a snowball. Nudge it to roll it bigger, or drag and throw it. Stack three to build a snowman.',
+    hint: 'Hold the snow to scoop up a snowball, then roll it bigger. Stack three for a snowman, drop one from high up to smash it, or slam the pond to crack the ice.',
     lines: ['Let it snow.', 'Stay frosty.', 'Snow day energy.', 'Chill. You have time.', "There's snow place like this.", 'Cocoa first, homework second.', 'Brrr-illiant day to play.', 'Cold outside. Cozy in here.', 'Too cool for school? Nope.', 'Bundle up and play on.'],
     back(c, e) {
       c.fillStyle = grad(c, 0, e.gy, '#0d1b3d', '#23427d', '#5f86c0', '#c4d6ef'); c.fillRect(0, 0, e.w, e.h); const r = seeded(7), s = e.s;
@@ -65,10 +81,7 @@ export const SEASONS = {
       water(c, e, '#5aa7d6', '#123a66', '#a9c6e6');
     },
     live(c, e, t) {
-      swim(c, e, t, ['#ff9d5c', '#ffd36e', '#e7f1ff'], .16); const [a, b] = e.pond, s = e.s, w = b - a; // fish under a slab of ice
-      c.fillStyle = grad(c, e.gy - 2, e.gy + 17 * s, '#f2fbff', '#b5def5cc', '#8fcbee55'); c.beginPath(); c.moveTo(a - 3, e.gy - 2); c.lineTo(b + 3, e.gy - 2); c.lineTo(b - w * .025, e.gy + 16 * s); c.lineTo(a + w * .025, e.gy + 16 * s); c.fill(); line(c, '#ffffff', 2.4 * s, a, e.gy - 1, b, e.gy - 1);
-      line(c, '#ffffffaa', 1.4 * s, a + w * .3, e.gy, a + w * .34, e.gy + 7 * s, a + w * .32, e.gy + 14 * s); line(c, '#ffffffaa', 1.4 * s, a + w * .34, e.gy + 7 * s, a + w * .4, e.gy + 11 * s); line(c, '#ffffffaa', 1.4 * s, a + w * .7, e.gy, a + w * .67, e.gy + 9 * s, a + w * .73, e.gy + 14 * s);
-      const g = (t * .12 % 1.4) * w; if (g < w * .9) { c.globalAlpha = .7; line(c, '#fff', 2 * s, a + g + 6, e.gy + 4 * s, a + g + w * .07, e.gy + 4 * s); c.globalAlpha = 1; }
+      const s = e.s; ice(c, e, t);
       const x = e.who, y = e.base(x) - 5 * s, hop = e.wave > 0 ? Math.abs(Math.sin(e.wave * 7)) * 12 * s : 0, balls = [[36, 26], [27, 74], [20, 112]].map(([r, up]) => ({ x: x + Math.sin(t * 1.1) * up * .012 * s, y: y - (up * s) - hop, r: r * s }));
       oval(c, x, y + 5 * s, 40 * s, 6 * s, '#6d8fbd55'); for (const o of balls) at(c, o.x, o.y, 1, 0, () => snowOrb(c, o.r)); dress(c, balls, e.wave > 0 ? t * 5 : t);
     },
