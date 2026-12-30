@@ -10,8 +10,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=30">
-<script src="js/prefs.js?v=30"></script>
+<link rel="stylesheet" href="css/style.css?v=31">
+<script src="js/prefs.js?v=31"></script>
 </head>
 <body data-tab="main">
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -27,7 +27,7 @@
 </div>
 
 <header>
-  <div class="brand"><h1 class="logo">School <span>Is Cool</span></h1><div class="about muted"><span id="oslogo"></span><div><p id="version" title="Site version">V1.28.0</p><p id="device" title="Your device"></p></div></div></div>
+  <div class="brand"><h1 class="logo">School <span>Is Cool</span></h1><div class="about muted"><span id="oslogo"></span><div><p id="version" title="Site version">V1.29.0</p><p id="device" title="Your device"></p></div></div></div>
   <nav role="tablist" aria-label="Sections">
     <i id="pill" aria-hidden="true"></i>
     <button role="tab" id="t-main" aria-controls="main">Main</button>
@@ -116,7 +116,9 @@
     </div>
   </section>
 
-  <section id="chat" class="talk" role="tabpanel" aria-labelledby="t-chat" hidden>
+  <section id="chat" role="tabpanel" aria-labelledby="t-chat" hidden>
+    <div id="sides" class="sides" hidden><button id="tobots" class="btn" aria-pressed="true">Bots</button><button id="topeople" class="btn" aria-pressed="false">Real people</button></div>
+    <div id="bots" class="talk duo">
     <aside><h2>In the room (<span id="roomcount"></span>)</h2><ul id="members"></ul><div id="brains"><label id="smartrow" hidden><input type="checkbox" id="smart" checked> AI bots</label><p id="smartnote" class="muted">Using scripted bots. Open the AI tab once to give each bot its own AI.</p></div><label>Your name <input id="nick" maxlength="16" autocomplete="off"></label></aside>
     <div class="room">
       <div id="chatlog" class="log" aria-live="polite"></div>
@@ -125,6 +127,29 @@
         <input id="chatin" maxlength="300" autocomplete="off" placeholder="Say something, or @ a bot" aria-label="Chat message">
         <button class="btn main">Send</button>
       </form>
+    </div>
+    </div>
+    <div id="people" class="talk duo" hidden>
+      <aside>
+        <div><h2 id="roomname">Global</h2><p id="ponline" class="muted">Not connected</p></div>
+        <p id="pme" class="muted"></p>
+        <div id="prooms">
+          <button id="pglobal" class="btn" hidden>Back to Global</button><button id="pcopy" class="btn" hidden>Copy code</button><button id="pmake" class="btn">Make a private room</button>
+          <form id="pjoin"><input id="pcode" maxlength="9" autocomplete="off" placeholder="Room code" aria-label="Room code"><button class="btn">Join</button></form>
+        </div>
+        <div id="padmin" hidden><button id="preports" class="btn">Reports</button><button id="ppause" class="btn">Pause chat</button></div>
+        <p id="pnote" class="muted">Messages are deleted after a day.</p>
+      </aside>
+      <div class="room">
+        <div id="prules">
+          <h2>These are real people</h2>
+          <ul><li>Don't share your real name, school, address, phone number, photos or accounts.</li><li>Be kind. Swearing, links and personal info are blocked, but filters miss things.</li><li>If someone is mean or weird, press the dots on their message to mute or report them. Tell an adult if it worries you.</li><li>What you write is stored online for about a day. Reported messages are kept until they've been looked at.</li></ul>
+          <button id="pok" class="btn main">Got it, join</button>
+        </div>
+        <div id="plog" class="log" aria-live="polite" hidden></div>
+        <p id="pstate" class="muted" role="status"></p>
+        <form id="pform" class="compose" hidden><input id="pin" maxlength="200" autocomplete="off" placeholder="Say something nice" aria-label="Message to real people"><button id="psend" class="btn main">Send</button></form>
+      </div>
     </div>
   </section>
 
@@ -149,6 +174,6 @@
 
 <footer class="muted">Game icons: Twemoji, CC BY 4.0. AI: SmolLM2, Apache 2.0, running on llama.cpp.</footer>
 <script defer src="js/games.js"></script>
-<script type="module" src="js/main.js?v=30"></script>
+<script type="module" src="js/main.js?v=31"></script>
 </body>
 </html>

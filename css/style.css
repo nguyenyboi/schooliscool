@@ -156,7 +156,7 @@ footer{padding:0 20px 18px;text-align:center;font-size:.78rem}
 #pexit{position:absolute;right:12px;bottom:12px;opacity:.75}#pexit:hover,#pexit:focus-visible{opacity:1}
 
 .talk{display:grid;gap:16px;height:calc(100dvh - 170px);min-height:420px}
-#chat{grid-template-columns:220px minmax(0,1fr)}
+.duo{grid-template-columns:220px minmax(0,1fr)}
 .room{display:flex;flex-direction:column;min-height:0;min-width:0;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1.5px solid var(--line);border-radius:14px;overflow:hidden}
 .roomhead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;border-bottom:1.5px solid var(--line)}
 .roomhead h2,aside h2{font-size:1.1rem}
@@ -188,7 +188,7 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
   .graph{grid-template-columns:minmax(0,1fr)}.gwrap{height:min(52dvh,92vw)}
   nav button{padding:8px;font-size:.95rem}
   .talk{height:calc(100dvh - 200px)}
-  #chat{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .duo{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
   aside{padding:8px 12px;gap:6px}aside h2,aside li small,#brains p{display:none}
   aside ul{display:flex;overflow-x:auto}aside label{display:flex;align-items:center;gap:8px;margin:0;white-space:nowrap}aside label input{margin:0;padding:5px 10px}
   .msg{max-width:90%}
@@ -248,3 +248,12 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
 @media(orientation:portrait){[data-screen=tablet] #main .bar{left:50%;margin:0;gap:14px;bottom:max(22px,env(safe-area-inset-bottom))}}
 @media(orientation:landscape){[data-screen=tablet] #daily button{width:min(250px,20vw)}[data-screen=tablet] #cv{width:min(92vw,480px,calc((100dvh - 325px)*.8))}}
 #oslogo svg{display:block;width:2em;height:2em}.about{color:var(--dim)}#oslogo{color:var(--chalk)}
+
+/* chat with real people */
+.sides{display:flex;gap:8px;margin-bottom:12px}.sides [aria-pressed=true]{background:var(--accent);color:var(--on);border-color:transparent}.sides:not([hidden])~.duo{height:calc(100dvh - 226px)}
+#people[hidden],#bots[hidden]{display:none}#people aside p{margin:0;font-size:.85rem}#pme b{color:var(--c)}#pnote{margin-top:auto!important}
+#prooms,#padmin{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}#prooms .btn,#padmin .btn{padding:9px 10px;font-size:.92rem}#pjoin input{padding:8px 9px}#pjoin{display:flex;gap:6px}#pjoin input{flex:1;min-width:0;text-transform:uppercase}#pjoin input::placeholder{text-transform:none}
+#prules{padding:22px;overflow:auto;max-width:62ch}#prules li{margin:8px 0}#prules .btn{margin-top:8px}#pstate{margin:0;padding:4px 16px 8px}#pstate:empty{display:none}
+#plog .who time{font-weight:400;color:var(--dim);margin-left:7px}#plog .dots{all:unset;cursor:pointer;padding:6px 10px;color:var(--dim);border-radius:8px}#plog .dots:hover{color:var(--chalk);background:var(--raise)}#plog .dots:focus-visible{outline:3px solid var(--accent)}
+#plog .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#plog .me .acts{justify-content:flex-end}#plog .acts .btn{padding:6px 12px;min-height:0;font-size:.85rem}#plog .flagged .b{outline:2px dashed #ff8a7a}
+@media(max-width:760px){#people{height:calc(100dvh - 250px)}#people aside{flex-flow:row wrap;align-items:center}#people aside h2{display:block;font-size:1rem}#pnote{display:none}#prooms{display:flex;flex-wrap:wrap;flex:1 1 100%;gap:6px}#prooms .btn{padding:6px 10px;font-size:.85rem}#pjoin{flex:1 1 150px}#pjoin input{padding:5px 10px}}

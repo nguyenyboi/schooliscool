@@ -5,6 +5,7 @@ import { initTools } from './tools.js';
 import { initProxies } from './proxies.js';
 import { initAI } from './ai.js';
 import { initChat } from './chat.js';
+import { initPeople } from './global.js';
 import { initSettings } from './settings.js';
 import { initSeason } from './season.js';
 import { logo } from './logos.js';
@@ -114,7 +115,7 @@ const bare = v => { document.body.classList.toggle('bare', v); $('hide').firstCh
 $('hide').onclick = () => bare(!document.body.classList.contains('bare'));
 hooks.games = initGames();
 initTools($('tools')); initProxies();
-hooks.ai = initAI(); hooks.chat = initChat(); hooks.settings = initSettings($('settings'));
+hooks.ai = initAI(); hooks.chat = initPeople(initChat()); hooks.settings = initSettings($('settings'));
 hooks.main = initSeason({ play: () => show('games') });
 const play = name => { show('games'); hooks.games.start(name); };
 initLevel(play);
