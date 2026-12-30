@@ -19,7 +19,7 @@ const AWARDS = [
   ['b5', 'Improving', 'Beat your best 5 times', () => me.bests, 5], ['b50', 'Record breaker', 'Beat your best 50 times', () => me.bests, 50],
   ['s3', 'Three in a row', 'Play 3 days in a row', () => me.streak, 3], ['s7', 'Perfect week', 'Play 7 days in a row', () => me.streak, 7], ['s30', 'Perfect month', 'Play 30 days in a row', () => me.streak, 30],
   ['d1', 'Daily done', 'Finish all three daily challenges', () => me.dailies, 1], ['d10', 'Never misses', 'Finish all three on 10 days', () => me.dailies, 10],
-  ['q5', 'Human calculator', 'Get 5 of Theo\'s "quiz me" problems right', () => me.quiz, 5], ['q50', 'Theo is scared of you', 'Get 50 of them right', () => me.quiz, 50],
+  ['q5', 'Human calculator', 'Say "quiz me" in chat and get 5 right', () => me.quiz, 5], ['q50', 'Math legend', 'Get 50 of them right', () => me.quiz, 50],
   ['c20', 'Chatty', 'Send 20 chat messages', () => me.chats, 20], ['c200', 'Seventh member', 'Send 200 chat messages', () => me.chats, 200],
   ['a1', 'Hello, computer', 'Ask the offline AI something', () => me.asks, 1], ['t5', 'Handy', 'Use 5 different tools', () => me.tools.length, 5], ['t15', 'Whole toolbox', 'Use 15 different tools', () => me.tools.length, 15],
   ['f1', 'Shortcut', 'Open something from search', () => me.searches, 1],

@@ -162,7 +162,7 @@ export function understand(raw, { names, target } = {}) {
     const put = l => l.replace(/\{(\d)\}/g, (_, k) => caps[k - 1]);
     let lines = p.lines.map(put);
     // If you named a bot, that bot answers first; its own lines are dropped later so it doesn't talk to itself.
-    if (target && names?.includes(target) && !lines[0].startsWith(target + ':')) lines = [target + lines[0].slice(lines[0].indexOf(':')), ...lines.slice(1).filter(l => !l.startsWith(target + ':'))];
+    if (target && names?.includes(target) && !lines[0].startsWith(target + ':')) { const was = lines[0].split(':')[0]; lines = [target + lines[0].slice(was.length), ...lines.slice(1).filter(l => !l.startsWith(target + ':')).map(l => l.replaceAll(`ignore ${was}`, `ignore ${target}`))]; }
     return { lines, replies: p.q ? p.q.map(put) : null, sad: !!p.sad, fact: p.keep && caps[0] ? { type: p.keep, value: p.keep === 'like2' ? caps[1] : caps[0] } : null };
   }
   return null;

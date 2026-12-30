@@ -27,6 +27,7 @@ async function download(onProgress) {
   return new Blob(blobs);
 }
 
+export const SLOTS = 7; // one per chat bot
 export const engine = {
   ready: false, busy: 0, onReady: [],
   // Already downloaded on an earlier visit?
@@ -40,16 +41,17 @@ export const engine = {
       const { Wllama } = await import('../vendor/wllama.js');
       const w = new Wllama({ default: file('vendor/wllama.wasm') }, { suppressNativeLog: true });
       w.setCompat({ wasm: file('vendor/wllama-compat.wasm') }); // Safari and older browsers
-      await w.loadModel([model], { n_ctx: 2048, n_gpu_layers: 0 });
+      await w.loadModel([model], { n_ctx: 3072, n_parallel: SLOTS + 1, n_batch: 32, n_ubatch: 32, n_gpu_layers: 0 });
       wllama = w; this.ready = true; this.onReady.forEach(f => f());
     })().catch(e => { loading = null; throw e; });
   },
   // Continue a piece of text up to the end of the line. Shares the queue with reply().
-  line(prompt, { signal, temperature = .6 } = {}) {
+  // The model's weights are loaded once, but it has separate working memories (slots): 0 is the AI tab, and each chat bot thinks in its own.
+  line(prompt, { signal, temperature = .6, top = .9, slot = 1, max = 36 } = {}) {
     this.busy++;
     const job = queue.then(async () => {
       if (signal?.aborted) return '';
-      try { return (await wllama.createCompletion({ prompt, max_tokens: 36, temperature, top_p: .9, min_p: .08, repeat_penalty: 1.1, stop: ['\n'], cache_prompt: true, abortSignal: signal })).choices[0].text.trim(); }
+      try { return (await wllama.createCompletion({ prompt, id_slot: slot, max_tokens: max, temperature, top_p: top, min_p: .08, repeat_penalty: 1.1, stop: ['\n'], cache_prompt: true, abortSignal: signal })).choices[0].text.trim(); }
       catch (e) { if (!signal?.aborted) throw e; return ''; }
     }).finally(() => this.busy--);
     queue = job.catch(() => {});
@@ -61,7 +63,7 @@ export const engine = {
     const job = queue.then(async () => {
       let out = ''; if (signal?.aborted) return out;
       try {
-        await wllama.createChatCompletion({ messages, max_tokens: max, temperature, top_p: .9, stream: true, abortSignal: signal, onData: c => { out += c.choices?.[0]?.delta?.content ?? ''; onText?.(out); } });
+        await wllama.createChatCompletion({ messages, id_slot: 0, max_tokens: max, temperature, top_p: .9, stream: true, abortSignal: signal, onData: c => { out += c.choices?.[0]?.delta?.content ?? ''; onText?.(out); } });
       } catch (e) { if (!signal?.aborted) throw e; }
       return out;
     }).finally(() => this.busy--);
