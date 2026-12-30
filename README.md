@@ -10,6 +10,10 @@ Live at https://thathackerroblox.github.io/schooliscool/ once GitHub Pages is on
 
 Then open http://localhost:8000. Opening `index.html` directly from disk won't work, because browsers block modules there.
 
+## Version number
+
+Shown next to the site name. Change it in `index.html` (`id="version"`) with each update: the last number for fixes, the middle one for new features. Bump `?v=` there and the cache name in `sw.js` too.
+
 ## Where things are
 
 | Path | What it does |
