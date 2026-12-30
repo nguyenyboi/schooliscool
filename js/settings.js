@@ -54,6 +54,7 @@ export function initSettings(root) {
 
   // ---- Main page ----
   group('Main page', row('Season', select('season', { '': 'Match the real season', winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' }), 'Changes the scene and logo on the Main tab. Theme and background settings only affect the other tabs.'));
+  group('Screen', row('Made to fit', select('screen', { '': 'Automatic', phone: 'Phone', tablet: 'Tablet', computer: 'Computer' }), 'Changes the size of buttons and text, and how the Main page is laid out.'));
 
   // ---- Opening ----
   group('When the site opens', toggle('loading', 'Show the loading screen', 'It takes about 20 seconds, and you can always skip it.'), row('Start on', select('start', { main: 'Main', games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat' })));
@@ -92,8 +93,8 @@ export function initSettings(root) {
       const file = load.files[0]; load.value = ''; if (!file) return;
       const { schoolIsCool, data } = JSON.parse(await file.text()); if (schoolIsCool !== 1 || typeof data !== 'object' || !data) throw 0;
       const good = Object.entries(data).filter(([k, v]) => /^sic_[a-z]+$/.test(k) && typeof v === 'string' && (JSON.parse(v), true)); if (!good.length) throw 0;
-      // A save can't switch restrictions off, since that needs both confirmations.
-      good.forEach(([k, v]) => localStorage.setItem(k, k === 'sic_prefs' ? JSON.stringify({ ...JSON.parse(v), safe: prefs.safe }) : v)); location.reload();
+      // A save can't switch restrictions off, since that needs both confirmations. The screen type belongs to this device.
+      good.forEach(([k, v]) => localStorage.setItem(k, k === 'sic_prefs' ? JSON.stringify({ ...JSON.parse(v), safe: prefs.safe, screen: prefs.screen }) : v)); location.reload();
     } catch { saveNote.textContent = "That file isn't a School Is Cool save."; }
   };
   group('Your save', el('p', { className: 'muted', textContent: 'Move your scores, level, notes and settings to another computer.' }),

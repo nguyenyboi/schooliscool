@@ -1,7 +1,7 @@
 // Your settings. A plain script in <head> so the name, icon and colors are right before anything is drawn.
 (() => {
   const KEY = 'sic_prefs', root = document.documentElement;
-  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', bg: '', motion: true, loading: true, start: 'main', season: '', chatter: 'normal', safe: true };
+  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', bg: '', motion: true, loading: true, start: 'main', season: '', screen: '', chatter: 'normal', safe: true };
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
   if (saved.doodles === false && !saved.bg) saved.bg = 'none'; // older versions had an on/off switch
   delete saved.doodles;
@@ -18,6 +18,12 @@
     const south = /^(Australia|Antarctica)\/|Auckland|Chatham|Johannesburg|Maseru|Mbabane|Maputo|Harare|Gaborone|Windhoek|Sao_Paulo|Buenos_Aires|Argentina|Montevideo|Santiago|Punta_Arenas|Asuncion|La_Paz|Lima|Fiji|Noumea/.test(zone);
     return all[(Math.floor((new Date().getMonth() + 1) % 12 / 3) + (south ? 2 : 0)) % 4];
   }]);
+  // Phones and tablets get their own layouts. Until someone picks one, guess from the size of the screen.
+  const ua = navigator.userAgent, coarse = matchMedia('(pointer: coarse)').matches;
+  const other = /CrOS|Xbox|PlayStation|Nintendo|Tizen|Web0S|Smart-?TV|AppleTV|GoogleTV|Android TV/i.test(ua), computer = /Windows(?! Phone)/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints < 2 || /Linux|X11/.test(ua) && !/Android/.test(ua) && !coarse; // iPads say they're Macs, and Android in desktop mode says it's Linux
+  secret(['handheld', !other && !computer]);
+  secret(['guess', () => Math.min(screen.width, screen.height) < 600 ? 'phone' : 'tablet']);
+  secret(['screenNow', () => prefs.screen || (prefs.handheld ? prefs.guess() : 'computer')]);
   secret(['apply', () => {
     document.title = prefs.name || defaultTitle;
     const want = prefs.logo || defaultIcon;
@@ -25,7 +31,7 @@
       const fresh = document.createElement('link'); fresh.rel = 'icon'; fresh.referrerPolicy = 'no-referrer'; fresh.href = want;
       icon.replaceWith(fresh); icon = fresh;
     }
-    root.dataset.theme = prefs.theme; root.dataset.season = prefs.seasonNow(); root.dataset.motion = prefs.motion ? 'on' : 'off';
+    root.dataset.theme = prefs.theme; root.dataset.season = prefs.seasonNow(); root.dataset.screen = prefs.screenNow(); root.dataset.motion = prefs.motion ? 'on' : 'off';
     root.classList.toggle('noload', !prefs.loading);
     if (prefs.accent) {
       const [r, g, b] = [1, 3, 5].map(i => parseInt(prefs.accent.slice(i, i + 2), 16));

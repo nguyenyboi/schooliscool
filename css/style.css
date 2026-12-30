@@ -209,3 +209,37 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
 @media(max-height:480px){#mood,#today h3,#daily small{display:none}#daily button{flex-direction:row;width:auto;max-width:200px;padding:4px 10px 4px 4px}#daily img{width:30px;height:30px}#daily span{width:auto}}
 .labitems canvas{width:34px;height:34px;margin:-4px 0}
 #battle .labcv{image-rendering:auto}
+
+/* ---- The hide button on the Main page: everything goes except the scene and the button itself ---- */
+#hide{display:none}[data-tab=main] #hide{display:block}@media(max-width:1420px){#hide span{display:none}}
+.bare[data-tab=main] :is(header,#main){visibility:hidden}.bare[data-tab=main] header{background:none;border-color:transparent;backdrop-filter:none}.bare[data-tab=main] #hide{visibility:visible;opacity:.8}
+
+/* ---- Phone or tablet question ---- */
+#which{width:min(420px,calc(100vw - 32px));text-align:center;padding:24px 20px}#which .bar{flex-wrap:nowrap;margin-top:18px}#which .btn{flex:1;display:grid;justify-items:center;gap:6px;padding:18px 10px;font-size:1.15rem}#which svg{width:64px;height:64px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round}
+
+/* ---- Phones ---- */
+[data-screen=phone] :is(input,select,textarea):not([type=range],[type=checkbox],[type=color]){font-size:16px} /* smaller text makes iPhones zoom in */
+[data-screen=phone] #main .btn{padding:10px 13px;font-size:.92rem}[data-screen=phone] #mood{font-size:1.4rem}[data-screen=phone] #main{gap:6px}
+@media(orientation:portrait){
+  [data-screen=phone] #main .bar{left:50%;margin:0;bottom:max(12px,env(safe-area-inset-bottom))}
+  [data-screen=phone] #today h3,[data-screen=phone] #daily small{display:none}[data-screen=phone] #daily img{height:30px}[data-screen=phone] #daily button{width:min(130px,30vw)}
+}
+@media(orientation:landscape){
+  [data-screen=phone] header{flex-wrap:nowrap;gap:8px;padding:5px max(10px,env(safe-area-inset-right)) 5px max(10px,env(safe-area-inset-left))}[data-screen=phone] header nav{order:0;margin:0}[data-screen=phone] header .brand{flex:0 1 auto;gap:8px}
+  [data-screen=phone] header .logo{font-size:1.15rem}[data-screen=phone] .about{font-size:.66rem;line-height:1.15}[data-screen=phone] nav button{padding:7px clamp(5px,1.2vw,12px);font-size:.84rem}[data-screen=phone] .quick{gap:5px}[data-screen=phone] .quick .btn{padding:6px 9px;font-size:.8rem}
+  [data-screen=phone] :is(#mood,#today h3,#daily small){display:none}[data-screen=phone] #daily button{flex-direction:row;width:auto;max-width:190px;padding:4px 10px 4px 4px}[data-screen=phone] #daily img{width:28px;height:28px}[data-screen=phone] #daily span{width:auto}
+  [data-screen=phone] #main .bar{left:calc(30vw - 16px);margin:0;gap:7px;bottom:max(10px,env(safe-area-inset-bottom))}[data-screen=phone] #main .btn{padding:8px 11px;font-size:.86rem}
+}
+
+@media(orientation:portrait){[data-screen=phone] .quick{gap:5px}[data-screen=phone] .quick .btn{padding:7px 9px;font-size:.8rem}
+  [data-screen=phone] #play{gap:6px}[data-screen=phone] #play .bar{flex-wrap:nowrap;gap:6px}[data-screen=phone] #play .btn{padding:8px 11px;font-size:.88rem}[data-screen=phone] #play h2{font-size:1.2rem}}
+@media(orientation:landscape){[data-screen=phone] main{padding-top:8px}[data-screen=phone] #play{gap:5px}[data-screen=phone] #play .btn{padding:5px 11px;font-size:.84rem}[data-screen=phone] #play :is(h2,#how){display:none}[data-screen=phone] #cv{min-width:0;width:calc((100dvh - 132px)*.8)}}
+@media(orientation:landscape) and (max-width:740px){[data-screen=phone] header .logo{display:none}}
+
+/* ---- Tablets: bigger text and buttons for fingers ---- */
+[data-screen=tablet]{font-size:18.5px}[data-screen=tablet] body{font-size:18.5px}
+[data-screen=tablet] header{flex-wrap:wrap;gap:8px 16px;padding-bottom:9px}[data-screen=tablet] header nav{order:3;margin:0 auto}[data-screen=tablet] header .brand{flex:1 1 auto}[data-screen=tablet] nav button{padding:10px clamp(11px,2vw,24px);font-size:1.05rem}[data-screen=tablet] .quick .btn{padding:9px 16px}
+[data-screen=tablet] .btn{min-height:46px}[data-screen=tablet] #main .btn{padding:13px 22px;font-size:1.08rem}[data-screen=tablet] #mood{font-size:1.9rem}[data-screen=tablet] #main{gap:8px}[data-screen=tablet] #today{gap:5px}
+[data-screen=tablet] #daily{gap:14px}[data-screen=tablet] #daily button{flex-direction:row;text-align:left;gap:12px;width:min(270px,30vw);padding:8px 14px 8px 8px}[data-screen=tablet] #daily img{width:54px;height:54px}
+@media(orientation:portrait){[data-screen=tablet] #main .bar{left:50%;margin:0;gap:14px;bottom:max(22px,env(safe-area-inset-bottom))}}
+@media(orientation:landscape){[data-screen=tablet] #daily button{width:min(250px,20vw)}[data-screen=tablet] #cv{width:min(92vw,480px,calc((100dvh - 325px)*.8))}}

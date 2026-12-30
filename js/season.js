@@ -8,7 +8,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = v => v * v * (3
 
 export function initSeason({ play }) {
   const still = $('scene'), cv = $('season'), sc = still.getContext('2d'), c = cv.getContext('2d'), root = $('main'), mood = $('mood'), hint = $('hint'), makeBtn = $('make');
-  let S = SEASONS.winter, key = '', title = '', on = false, frame = 0, last = 0, t = 0, sharp = 1.5, cost = 0, W = 0, H = 0;
+  let S = SEASONS.winter, key = '', title = '', on = false, frame = 0, last = 0, t = 0, sharp = 1.5, cost = 0, W = 0, H = 0, kind = '';
   let pile = new Float32Array(1), logo = [], flakes = [], settled = [], balls = [], things = [], bits = [];
   const COL = 4, e = { w: 0, h: 0, s: 1, gy: 0, top: 0, pond: [0, 0], deep: 0, low: 0, ice: 0, cracks: [], bed: x => 0, edges: d => [0, 0], who: 0, wave: 0, base: x => e.gy };
   const quiet = () => !prefs.motion || calm.matches && !prefs.season; // the device asks for less motion, unless a season was picked on purpose
@@ -19,13 +19,16 @@ export function initSeason({ play }) {
 
   // ---- setting the scene ----
   function layout() {
-    W = wide(); H = innerHeight; const s = clamp(Math.min(W / 1050, H / 760), .52, 1.3), gy = H * (W < 600 ? .85 : .83);
+    W = wide(); H = innerHeight; kind = prefs.screenNow(); const upright = H > W;
+    // How big things are and where the ground is, for a phone, a tablet or a computer.
+    const s = kind === 'phone' ? upright ? clamp(Math.min(W / 560, H / 900), .5, .85) : clamp(H / 620, .48, .8) : kind === 'tablet' ? upright ? clamp(Math.min(W / 720, H / 960), .7, 1.5) : clamp(Math.min(W / 960, H / 720), .7, 1.5) : clamp(Math.min(W / 1050, H / 760), .52, 1.3);
+    const gy = H * (kind === 'phone' ? upright ? .81 : .79 : kind === 'tablet' ? .82 : W < 600 ? .85 : .83);
     Object.assign(e, { w: W, h: H, s, gy, top: document.querySelector('header').offsetHeight, pond: [W * .6, W * (W < 600 ? .97 : .88)], who: W * (W < 600 ? .17 : .15) });
     e.base = x => { const out = x < e.pond[0] ? e.pond[0] - x : x > e.pond[1] ? x - e.pond[1] : 0; return gy - 3 * s + smooth(clamp(out / (90 * s), 0, 1)) * (-6 * s + Math.sin(x / (170 * s) + 1) * 8 * s + Math.sin(x / (70 * s)) * 3 * s); };
     e.deep = Math.min(H - gy - 14, 92 * s); // how deep the pond is at x, following the curve it's drawn with
     const [p, q] = e.pond, w = q - p, bed = new Float32Array(Math.ceil(w / 2) + 2); for (let i = 0, k = 0; i <= 400; i++) { const u = i / 400, v = 1 - u, x = (3 * v * v * u * .06 + 3 * v * u * u * .2 + u ** 3 * .5) * w, y = (3 * v * v * u * .8 + 3 * v * u * u + u ** 3) * e.deep; while (k <= x) bed[k++] = y; if (i === 400) while (k < bed.length) bed[k++] = e.deep; }
     e.bed = x => bed[clamp(Math.min(x - p, q - x) | 0, 0, bed.length - 1)]; e.edges = d => { let k = 0; while (k < bed.length - 1 && bed[k] < d) k++; return [p + k, q - k]; };
-    const d = Math.min(devicePixelRatio || 1, sharp); cv.style.width = still.style.width = W + 'px'; for (const [v, k] of [[still, Math.min(devicePixelRatio || 1, 2)], [cv, d]]) { v.width = W * k; v.height = H * k; v.getContext('2d').setTransform(k, 0, 0, k, 0, 0); }
+    const d = Math.min(devicePixelRatio || 1, sharp); cv.style.width = still.style.width = W + 'px'; cv.style.height = still.style.height = H + 'px'; for (const [v, k] of [[still, Math.min(devicePixelRatio || 1, 2)], [cv, d]]) { v.width = W * k; v.height = H * k; v.getContext('2d').setTransform(k, 0, 0, k, 0, 0); }
     sc.clearRect(0, 0, W, H); S.back(sc, e); lettering();
     pile = Float32Array.from({ length: Math.ceil(W / COL) + 1 }, (_, i) => wet(i * COL) ? 0 : (7 + 3 * Math.sin(i / 9) + 2 * Math.sin(i / 3.7)) * s);
     flakes = []; const n = quiet() ? 0 : Math.round(clamp(W * H / { winter: 6500, spring: 24000, summer: 36000, autumn: 22000 }[key], 14, 190)); for (let i = 0; i < n; i++) flakes.push(fresh(true));
@@ -39,8 +42,8 @@ export function initSeason({ play }) {
   // Fat rounded letters. One "o" becomes something from the season, and another letter wears a hat.
   function lettering() {
     const words = (prefs.name || 'School Is Cool').trim().split(/\s+/), s = e.s, room = Math.min(W * .87, 980 * s + 60);
-    const rows = words.length > 1 && W < 720 && H > W ? [words[0], words.slice(1).join(' ')] : [words.join(' ')], font = z => `900 ${z}px Figtree, sans-serif`;
-    let z = Math.min(H * .23 / Math.sqrt(rows.length), 190); sc.font = font(100); const wide = Math.max(...rows.map(r => sc.measureText(r).width)) / 100 * 1.045; z = Math.min(z, room / wide);
+    const rows = words.length > 1 && (W < 720 || kind === 'tablet') && H > W ? [words[0], words.slice(1).join(' ')] : [words.join(' ')], font = z => `900 ${z}px Figtree, sans-serif`;
+    let z = Math.min(H * (kind === 'phone' ? H > W ? .165 : .2 : kind === 'tablet' ? H > W ? .17 : .175 : .23) / Math.sqrt(rows.length), 190); sc.font = font(100); const wide = Math.max(...rows.map(r => sc.measureText(r).width)) / 100 * 1.045; z = Math.min(z, room / wide);
     const swapRow = rows.length - 1, swapAt = Math.max(rows[swapRow].lastIndexOf('o'), rows[swapRow].lastIndexOf('0')), k = z / 100, rnd = seeded(9), top = e.top + clamp((e.gy - e.top) * .1, z * .3, 90);
     logo = rows.map((text, row) => {
       const mask = el('canvas', { width: W, height: Math.ceil(z * 1.5) }), m = mask.getContext('2d', { willReadFrequently: true }), y = top + row * z * .98, ly = z * 1.08; // y is the top of this row's mask
@@ -69,7 +72,7 @@ export function initSeason({ play }) {
       for (const [p, q] of runs) for (let i = p; i <= q; i++) { const l = Math.max(p, i - 4), r = Math.min(q, i + 4), v = (tops[r] - tops[l]) / Math.max(1, r - l), end = Math.min(i - p, q - i) / (z * .05); grip[i] = Math.sqrt(Math.min(1, end + .02)) / (1 + v * v * 1.4); }
       return { tops, runs, grip, cap: Float32Array.from({ length: W }, (_, i) => z * .05 * (.8 + .3 * Math.sin(i / 11))), max: z * .15, z, y0: y, y1: y + z * 1.2, x0: over[0]?.[0] || 0, x1: over.at(-1)?.[0] || 0 };
     });
-    const end = top + (rows.length - 1) * z * .98 + z * 1.2 + 16 * s + 4; root.style.setProperty('--logo', Math.round(end) + 'px'); root.classList.toggle('tight', e.gy - end < (W <= 760 ? 330 : 260)); // no room for the instructions
+    const end = top + (rows.length - 1) * z * .98 + z * 1.2 + 16 * s + 4; root.style.setProperty('--logo', Math.round(end) + 'px'); root.classList.toggle('tight', e.gy - end < (kind === 'phone' ? 900 : kind === 'tablet' ? 330 + 120 * s : W <= 760 ? 330 : 260)); // no room for the instructions
   }
 
   // ---- things you make ----
@@ -207,7 +210,7 @@ export function initSeason({ play }) {
   };
   const wake = () => { if (!frame && on) { last = performance.now(); frame = requestAnimationFrame(loop); } };
   function setup() {
-    const k = prefs.seasonNow(); if (k === key && title === prefs.name && W === wide() && Math.abs(H - innerHeight) < 90) return;
+    const k = prefs.seasonNow(); if (k === key && title === prefs.name && W === wide() && kind === prefs.screenNow() && Math.abs(H - innerHeight) < (kind === 'computer' ? 90 : 3)) return;
     const changed = k !== key, sameWidth = W; if (changed) { e.low = e.ice = 0; e.cracks = []; } key = k; S = SEASONS[k]; title = prefs.name; layout();
     if (changed) { balls = []; things = []; bits = []; shown = []; e.low = e.ice = e.wave = 0; e.cracks = []; makeBtn.textContent = S.make; hint.textContent = S.hint; root.setAttribute('aria-label', `${S.name} scene`); addBall(W * .42, e.gy - radius() * 1.2); if (winter()) addBall(W * .51, e.gy - 40, 14 * e.s); if (key === 'autumn') { addBall(W * .5, e.gy - 40, 20 * e.s); addBall(W * .32, e.gy - 40, 24 * e.s); } if (key === 'spring') for (let i = 0; i < W / 110; i++) { plant(W * (.24 + Math.random() * .34)); things.at(-1).g = 1; } if (key === 'summer') { plant(W * .33); things.at(-1).g = 1; } say(); }
     else for (const b of balls) { b.x = clamp(b.x * W / (sameWidth || W), b.r, W - b.r); b.y = Math.min(b.y, e.gy - b.r); }

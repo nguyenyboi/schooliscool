@@ -59,7 +59,7 @@ const movePill = () => { const b = $('t-' + current); $('pill').style.width = b.
 function show(name, focus) {
   if (!names.includes(name)) name = 'main';
   const prev = current, changed = name !== prev;
-  current = name; document.body.dataset.tab = name;
+  current = name; document.body.dataset.tab = name; if (changed) bare(false);
   names.forEach(n => { const b = $('t-' + n); b.setAttribute('aria-selected', n === name); b.tabIndex = n === name ? 0 : -1; });
   movePill(); if (focus) $('t-' + name).focus();
   // '#/games' rather than '#games', so the browser doesn't scroll to the panel as an anchor.
@@ -92,7 +92,17 @@ addEventListener('popstate', () => show(fromHash() || 'main'));
 addEventListener('resize', movePill); document.fonts?.ready.then(movePill);
 
 prefs.apply(); $('device').textContent = device();
-startBackground($('bg')); prefs.loading ? loader() : $('loader').remove();
+startBackground($('bg')); 
+// On anything that isn't a computer, ask once what it is. Settings can change it later.
+const begin = () => prefs.loading ? loader() : $('loader').remove();
+if (prefs.handheld && !prefs.screen) {
+  const box = $('which'); $('pick-' + prefs.guess()).classList.add('main'); box.addEventListener('cancel', e => e.preventDefault());
+  for (const k of ['phone', 'tablet']) $('pick-' + k).onclick = () => { prefs.save({ screen: k }); box.close(); };
+  box.onclose = () => { if (!prefs.screen) return box.showModal(); begin(); dispatchEvent(new Event('resize')); }; box.showModal(); $('pick-' + prefs.guess()).focus();
+} else begin();
+// Hide everything on the Main page except the scene.
+const bare = v => { document.body.classList.toggle('bare', v); $('hide').firstChild.data = v ? 'Show' : 'Hide'; };
+$('hide').onclick = () => bare(!document.body.classList.contains('bare'));
 hooks.games = initGames();
 initTools($('tools')); initProxies();
 hooks.ai = initAI(); hooks.chat = initChat(); hooks.settings = initSettings($('settings'));

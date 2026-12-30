@@ -45,5 +45,5 @@ export function initSearch({ show, play, surprise }) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); box.open ? box.close() : open(); }
     else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.target.closest?.('input,textarea,select,dialog')) { e.preventDefault(); open(); }
   });
-  for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); }); // tap outside to close
+  for (const d of document.querySelectorAll('dialog:not(#which)')) d.addEventListener('click', e => { if (e.target === d) d.close(); }); // tap outside to close
 }
