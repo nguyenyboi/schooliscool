@@ -1,8 +1,7 @@
 // Levels, daily challenges, streaks and achievements. Saved in this browser as "me".
 // Other files report things with emit('round', {...}); this one listens and keeps score.
 import { $, el, store, emit } from './util.js';
-import { gameNames } from './arcade.js';
-import { NAME as SANDBOX } from './sandbox.js';
+import { gameNames, ENDLESS } from './arcade.js';
 
 const need = l => 50 * l * (l - 1), levelOf = xp => Math.floor((1 + Math.sqrt(1 + .08 * xp)) / 2);
 const RANKS = [[1, 'New kid'], [3, 'Hall walker'], [5, 'Button masher'], [8, 'Lunch table legend'], [12, 'Honor roll'], [16, 'Class champion'], [21, 'Principal of games'], [30, 'Final boss']];
@@ -15,7 +14,7 @@ const me = { ...BLANK, ...store.get('me', {}) };
 // id, name, what to do, progress so far, target
 const AWARDS = [
   ['g1', 'First bell', 'Play a game', () => me.games.length, 1], ['g10', 'Sampler', 'Play 10 different games', () => me.games.length, 10], ['g50', 'Regular', 'Play 50 different games', () => me.games.length, 50],
-  ['g100', 'Obsessed', 'Play 100 different games', () => me.games.length, 100], ['g150', 'Every single one', 'Play all 151 games', () => me.games.length, 151],
+  ['g100', 'Obsessed', 'Play 100 different games', () => me.games.length, 100], ['g150', 'Every single one', 'Play all 152 games', () => me.games.length, 152],
   ['r25', 'Warmed up', 'Finish 25 rounds', () => me.rounds, 25], ['r100', 'One more round', 'Finish 100 rounds', () => me.rounds, 100], ['r500', 'Thumbs of steel', 'Finish 500 rounds', () => me.rounds, 500],
   ['b5', 'Improving', 'Beat your best 5 times', () => me.bests, 5], ['b50', 'Record breaker', 'Beat your best 50 times', () => me.bests, 50],
   ['s3', 'Three in a row', 'Play 3 days in a row', () => me.streak, 3], ['s7', 'Perfect week', 'Play 7 days in a row', () => me.streak, 7], ['s30', 'Perfect month', 'Play 30 days in a row', () => me.streak, 30],
@@ -32,7 +31,7 @@ function daily() {
   const date = day(); if (me.daily?.date === date) return me.daily;
   let seed = [...date].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
   const rnd = n => { seed = Math.imul(seed ^ seed >>> 15, 2246822507) >>> 0; seed = (seed ^ seed >>> 13) >>> 0; return seed % n; };
-  const names = gameNames().filter(n => n !== SANDBOX), game = names[rnd(names.length)];
+  const names = gameNames().filter(n => !ENDLESS.includes(n)), game = names[rnd(names.length)];
   const pool = [['rounds', 'Finish 5 rounds of anything', 5], ['bests', 'Beat your best in any game', 1], ['fresh', 'Play 3 different games', 3], ['quiz', 'Get 3 "quiz me" problems right in Chat', 3], ['chats', 'Send 5 messages in Chat', 5]];
   const a = pool.splice(rnd(pool.length), 1)[0], b = pool[rnd(pool.length)];
   return me.daily = { date, game, tasks: [['game', `Finish a round of ${game}`, 1], a, b].map(([k, text, goal]) => ({ k, text, goal, n: 0 })), seen: [], chatXp: 0, done: false };

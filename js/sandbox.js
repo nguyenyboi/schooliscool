@@ -1,6 +1,6 @@
 // Sandbox Elements: a falling-sand world. What each element is lives in elements.js; this file moves, heats, burns and draws them.
 import { $, el, store, emit, calm, pick } from './util.js';
-import { LIST, GROUPS, REACT, FINDS, SOLID, POWDER, LIQUID, GAS, ALIVE } from './elements.js';
+import { LIST, GROUPS, REACT, SOLID, POWDER, LIQUID, GAS, ALIVE } from './elements.js';
 
 export const NAME = 'Sandbox Elements';
 const N = LIST.length, ID = Object.fromEntries(LIST.map((e, i) => [e.key, i])), rnd = Math.random, ROOM = 20;
@@ -8,13 +8,13 @@ const num = f => Float32Array.from(LIST, f), idOf = k => k === '' ? 0 : ID[k] ??
 const KIND = Uint8Array.from(LIST, e => e.kind), WEIGHT = num(e => e.w), START = num(e => e.t ?? ROOM), HI = num(e => e.hi?.[0] ?? 1e9), LO = num(e => e.lo?.[0] ?? -1e9), HI2 = LIST.map(e => e.hi ? idOf(e.hi[1]) : 0), LO2 = LIST.map(e => e.lo ? idOf(e.lo[1]) : 0);
 const K = num(e => e.k ?? .15), COOL = num(e => e.cool ?? (e.kind === GAS ? .01 : .002)), BURN = num(e => e.burn ?? 0), AT = num(e => e.at ?? 300), LAST = num(e => e.last ?? 40), HOT = num(e => e.hot ?? 650), ASH = LIST.map(e => e.ash === undefined ? ID.smoke : idOf(e.ash));
 const WIRE = Uint8Array.from(LIST, e => e.wire ?? 0), WET = Uint8Array.from(LIST, e => e.wet ?? 0), HARD = num(e => e.hard ?? .05), FADE = num(e => e.fade ?? 0), FLOW = Uint8Array.from(LIST, e => e.flow ?? 0), SLOW = num(e => e.slow ?? 1), GLOW = Uint8Array.from(LIST, e => e.glow ?? 0);
-const LIVING = Uint8Array.from(LIST, e => e.kind === ALIVE && e.key !== 'firework' || ['head', 'zhead', 'grass', 'stem', 'petal', 'leaf', 'ivy', 'algae', 'trunk'].includes(e.key) ? 1 : 0);
+const LIVING = Uint8Array.from(LIST, e => e.kind === ALIVE && e.key !== 'firework' || ['moss', 'cactus', 'bamboo', 'mushroom', 'coral', 'head', 'zhead', 'grass', 'stem', 'petal', 'leaf', 'ivy', 'algae', 'trunk'].includes(e.key) ? 1 : 0);
 // Pixels as 0xAABBGGRR numbers, 8 shades per element.
 const hex = (c, k = 1) => { const n = parseInt(c.slice(1), 16), f = v => Math.max(0, Math.min(255, v * k)) | 0; return (255 << 24 | f(n & 255) << 16 | f(n >> 8 & 255) << 8 | f(n >> 16)) >>> 0; };
 const PAL = new Uint32Array(N * 8); LIST.forEach((e, i) => { for (let s = 0; s < 8; s++) PAL[i * 8 + s] = hex(e.c[s % e.c.length], .95 + (s * 5 % 8) * .014); });
 const HUE = Uint32Array.from({ length: 256 }, (_, i) => { const f = n => { const k = (n + i / 256 * 12) % 12; return .62 - .38 * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return (255 << 24 | f(4) * 255 << 16 | f(8) * 255 << 8 | f(0) * 255) >>> 0; });
 const mix = (a, b, t) => { const u = 1 - t; return (255 << 24 | ((a >> 16 & 255) * u + (b >> 16 & 255) * t) << 16 | ((a >> 8 & 255) * u + (b >> 8 & 255) * t) << 8 | ((a & 255) * u + (b & 255) * t)) >>> 0; };
-const REACTS = [null], TABLE = new Uint8Array(N * N);
+const REACTS = [null], TABLE = new Uint16Array(N * N);
 for (const line of REACT.trim().split(/[\n|]/)) {
   const [a, b, , p, q, chance] = line.trim().split(' '), to = k => k === '-' ? -1 : k === '0' ? 0 : ID[k]; if (!+chance) continue;
   REACTS.push([to(p), to(q), +chance]); TABLE[ID[a] * N + ID[b]] = REACTS.length - 1; REACTS.push([to(q), to(p), +chance]); TABLE[ID[b] * N + ID[a]] = REACTS.length - 1;
@@ -22,7 +22,7 @@ for (const line of REACT.trim().split(/[\n|]/)) {
 const { air, edge, water, steam, fire, coldfire, smoke, mud, dirt, sand, seed, treeseed, grassseed, grass, stem, petal, trunk, leaf, wood, person, head, zombie, zhead, bone, charcoal, diamond, lamp } = ID;
 
 // ---- The world ---- one array per property, with a one-cell border of "edge" so nothing needs bounds checks
-let w = 0, h = 0, W = 0, cells, temp, shade, power, flame, data, stamp, tick = 1, parts = [], made = new Set(), shake = 0;
+let w = 0, h = 0, W = 0, cells, temp, shade, power, flame, data, stamp, tick = 1, parts = [], shake = 0;
 function size(nw, nh) {
   const old = cells && { w, h, W, cells, temp, shade, data }; w = nw; h = nh; W = w + 2; const n = W * (h + 2);
   cells = new Uint8Array(n); temp = new Float32Array(n).fill(ROOM); shade = new Uint8Array(n); power = new Uint8Array(n); flame = new Uint8Array(n); data = new Uint8Array(n); stamp = new Uint8Array(n); parts = [];
@@ -35,8 +35,8 @@ function put(i, id) {
   if (cells[i] === edge) return; cells[i] = id; temp[i] = START[id]; shade[i] = rnd() * 256; power[i] = flame[i] = 0; stamp[i] = tick;
   data[i] = id === fire || id === coldfire ? 18 + rnd() * 30 : id === ID.ivy || id === ID.algae ? 60 : id === ID.firework ? 30 + rnd() * 35 : id === ID.leaf ? 0 : id === ID.bolt ? 7 : 0;
 }
-// Turn into something else but keep the temperature. This is what counts as a discovery.
-function become(i, id) { const t = temp[i]; put(i, id); temp[i] = id ? t : ROOM; if (id) { made.add(id); if (LIST[id].fling) fling(i, (rnd() - .5) * 2.4, -1.2 - rnd() * 1.6); } }
+// Turn into something else but keep the temperature.
+function become(i, id) { const t = temp[i]; put(i, id); temp[i] = id ? t : ROOM; if (id && LIST[id].fling) fling(i, (rnd() - .5) * 2.4, -1.2 - rnd() * 1.6); }
 function swap(i, j) {
   let v = cells[i]; cells[i] = cells[j]; cells[j] = v; v = temp[i]; temp[i] = temp[j]; temp[j] = v; v = shade[i]; shade[i] = shade[j]; shade[j] = v;
   v = power[i]; power[i] = power[j]; power[j] = v; v = flame[i]; flame[i] = flame[j]; flame[j] = v; v = data[i]; data[i] = data[j]; data[j] = v; stamp[i] = stamp[j] = tick;
@@ -108,7 +108,7 @@ const DO = {
   firework(i) { if (--data[i] <= 0 || data[i] > 200 || !open(i - W)) { const c = rnd() * 256 | 0, x = 26 + rnd() * 20; put(i, 0); for (let k = 0; k < x; k++) { const a = k / x * 6.283, v = .5 + rnd() * .7; parts.push({ x: i % W + .5, y: (i / W | 0) + .5, vx: Math.cos(a) * v, vy: Math.sin(a) * v - .3, id: 0, t: 0, s: c + rnd() * 30, glow: 30 + rnd() * 25 }); } return true; } swap(i, i - W); if (!cells[i]) { put(i, ID.spark); } return true; },
   antimatter(i, n, b) { if (b > 1 && b !== ID.antimatter && b !== ID.spark && HARD[b] < 2) { put(n, 0); put(i, ID.spark); return true; } },
   battery(i) { for (const d of N4) if (WIRE[cells[i + d]] && !power[i + d]) power[i + d] = 9; return true; },
-  lamp(i) { if (power[i] > 4) { if (!data[i]) made.add(lamp); data[i] = 14; } else if (data[i]) data[i]--; },
+  lamp(i) { if (power[i] > 4) { data[i] = 14; } else if (data[i]) data[i]--; },
   heater(i) { if (power[i] > 4) data[i] = 14; else if (data[i]) data[i]--; if (data[i]) temp[i] = Math.max(temp[i], Math.min(260, temp[i] + 20)); },
   cooler(i) { if (power[i] > 4) data[i] = 14; else if (data[i]) data[i]--; if (data[i]) temp[i] = Math.max(-120, temp[i] - 20); },
   sensor(i) { let on = 0; for (const d of N4) { const e = cells[i + d], k = KIND[e]; if (k === POWDER || k === LIQUID || k === ALIVE) on = 12; else if (e === ID.sensor) on = Math.max(on, data[i + d] - 1); } data[i] = on; if (on) for (const d of N4) if (WIRE[cells[i + d]] && KIND[cells[i + d]] === SOLID && !power[i + d]) power[i + d] = 9; return true; },
@@ -128,6 +128,18 @@ const DO = {
   lavabomb(i) { if (landed(i)) { spray(i, 7, j => { if (open(j) || HARD[cells[j]] < .3) put(j, ID.lava); }); return true; } },
   coldbomb(i) { if (landed(i)) { spray(i, 13, j => { if (!cells[j]) { if (rnd() < .3) put(j, coldfire); } else { temp[j] = -120; flame[j] = 0; } }); return true; } },
 };
+// Newer elements, mostly borrowing behavior from the ones above.
+const flash = i => { if (power[i] > 4) data[i] = 14; else if (data[i]) data[i]--; }, burst = (i, r, f) => { if (!landed(i)) return false; spray(i, r, f); return true; };
+Object.assign(DO, {
+  ledr: flash, ledg: flash, ledb: flash, neon: flash, ant: DO.bug, butterfly: i => wing(i, .3, .6), firefly: i => wing(i, .25, .5), bluefire: DO.plasma, ember: DO.spark,
+  frog(i) { if (!open(i + W) && open(i - W) && rnd() < .02) fling(i, (rnd() - .5) * 2, -1.1 - rnd() * .5); }, snail(i) { if (rnd() < .015) { const j = i + (rnd() < .5 ? 1 : -1); if (open(j)) swap(i, j); else if (open(j - W)) swap(i, j - W); return true; } },
+  cactus(i) { if (!data[i]) data[i] = cells[i + W] === sand || cells[i + W] === ID.redsand ? 6 + rnd() * 6 : cells[i + W] ? 1 : 0; if (data[i] > 1 && rnd() < .02) { const n = data[i]; data[i] = 1; if (open(i - W)) { put(i - W, ID.cactus); data[i - W] = n - 1; } if (n < 7 && rnd() < .3) { const d = rnd() < .5 ? 1 : -1; if (open(i + d)) { put(i + d, ID.cactus); data[i + d] = 3; } } } else if (open(i + W) && !data[i]) { swap(i, i + W); return true; } },
+  bamboo(i) { if (!data[i]) { if (soil(cells[i + W])) data[i] = 14 + rnd() * 16; else if (open(i + W)) { swap(i, i + W); return true; } else data[i] = 1; } if (data[i] > 1 && rnd() < .1) { const n = data[i]; data[i] = 1; if (open(i - W)) { put(i - W, ID.bamboo); data[i - W] = n - 1; } } },
+  uranium(i, n, b) { if (temp[i] < 220) temp[i] += .5; if (b === ID.uranium && temp[i] < 2600 && rnd() < .3) temp[i] += 3; }, fan(i) { for (let k = 1, j = i - W; k < 28 && cells[j] !== edge; k++, j -= W) { const e = KIND[cells[j]]; if (e === SOLID) break; if (cells[j] && stamp[j] !== tick && !cells[j - W] && rnd() < .8 - k * .02) swap(j, j - W); } return true; },
+  landmine(i) { for (const d of [-W, 1, -1]) { const k = KIND[cells[i + d]]; if (k === POWDER || k === LIQUID || k === ALIVE) { blast(i, 9, .6); return true; } } },
+  firebomb: i => burst(i, 9, j => { if (open(j)) put(j, rnd() < .4 ? ID.napalm : fire); light(j); }), acidbomb: i => burst(i, 7, j => { if (open(j)) put(j, ID.acid); }), smokebomb: i => burst(i, 13, j => { if (open(j)) put(j, smoke); }),
+});
+const LIT = []; LIT[lamp] = 0xffa8f6ff; LIT[ID.ledr] = 0xff5050ff; LIT[ID.ledg] = 0xff6aff5a; LIT[ID.ledb] = 0xffff8a4a; LIT[ID.neon] = 0xff6a5aff;
 const RUN = LIST.map(e => DO[e.key]);
 const landed = i => { const e = cells[i + W]; return e && KIND[e] !== GAS; };
 const light = i => { const e = cells[i]; if (!flame[i] && BURN[e]) flame[i] = Math.max(1, Math.min(255, LAST[e] * (.6 + rnd() * .8))); };
@@ -208,36 +220,28 @@ const SCENES = {
 };
 
 // ---- Screen and controls ----
-export function initSandbox({ back, found }) {
-  const root = $('lab'), cv = el('canvas', { id: 'labcv', tabIndex: 0 }), c = cv.getContext('2d'), B = (text, onclick, title = '') => el('button', { className: 'btn', textContent: text, onclick, title });
+export function initSandbox({ back }) {
+  const root = $('lab'), cv = el('canvas', { id: 'labcv', className: 'labcv', tabIndex: 0 }), c = cv.getContext('2d'), B = (text, onclick, title = '') => el('button', { className: 'btn', textContent: text, onclick, title });
   cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'The sandbox. Pick an element below, then draw here.');
-  let image, pixels, on = false, raf = 0, paused = false, speed = 1, heatmap = false, tool = 'sand', brush = 3, mouse = null, drawing = 0, strong = false, undo = [], owed = 0, last = 0, group = 'Land';
-  const got = new Set(store.get('sandfinds', []));
-  const pauseB = B('Pause', () => { paused = !paused; paint(); }), viewB = B('Heat view', () => { heatmap = !heatmap; paint(); }), stepB = B('Step', () => { paused = true; turn(); check(); paint(); }, 'Move one step'), full = B('Fullscreen', () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.().catch(() => {}));
+  let image, pixels, on = false, raf = 0, paused = false, speed = 1, heatmap = false, tool = 'sand', brush = 3, mouse = null, drawing = 0, strong = false, undo = [], owed = 0, last = 0, group = 'All';
+  const pauseB = B('Pause', () => { paused = !paused; paint(); }), viewB = B('Heat view', () => { heatmap = !heatmap; paint(); }), stepB = B('Step', () => { paused = true; turn(); paint(); }, 'Move one step'), full = B('Fullscreen', () => document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.().catch(() => {}));
   const speedS = el('select', { onchange: () => { speed = +speedS.value; } }, ...[['.25', 'Slow'], ['1', 'Normal'], ['2', 'Fast']].map(([value, textContent]) => el('option', { value, textContent }))); speedS.value = '1'; speedS.setAttribute('aria-label', 'Speed');
-  const sceneS = el('select', { onchange: () => { if (!sceneS.value) return; keep(); clear(); SCENES[sceneS.value](); touched = false; sceneS.value = ''; paint(); } }, el('option', { value: '', textContent: 'Scenes' }), ...Object.keys(SCENES).map(k => el('option', { value: k, textContent: k }))); sceneS.setAttribute('aria-label', 'Load a scene');
+  const sceneS = el('select', { onchange: () => { if (!sceneS.value) return; keep(); clear(); SCENES[sceneS.value](); sceneS.value = ''; paint(); } }, el('option', { value: '', textContent: 'Scenes' }), ...Object.keys(SCENES).map(k => el('option', { value: k, textContent: k }))); sceneS.setAttribute('aria-label', 'Load a scene');
   const sizeI = el('input', { type: 'range', min: 1, max: 16, value: brush, oninput: () => { brush = +sizeI.value; sizeT.textContent = brush; paint(); } }), sizeT = el('b', { textContent: brush });
   const undoB = B('Undo', () => { const u = undo.pop(); if (u) { clear(); copy(u); paint(); } });
   const saveB = B('Save', () => { store.set('sand', pack()); const ok = store.get('sand', null)?.w === w; saveB.textContent = ok ? 'Saved' : "Couldn't save"; loadB.disabled = !ok; setTimeout(() => saveB.textContent = 'Save', 1300); }), loadB = B('Load', () => { const s = store.get('sand', null); if (s) { keep(); clear(); unpack(s); paint(); } }); loadB.disabled = !store.get('sand', null);
-  const info = el('p', { id: 'labinfo', className: 'muted' }), tip = el('p', { id: 'labtip', className: 'muted' }), tabs = el('div', { id: 'labtabs' }), items = el('div', { id: 'labitems' }), finds = el('ul', { id: 'labfinds' }), sum = el('summary'), more = el('details', { id: 'labmore' }, sum, el('p', { className: 'muted', textContent: "Make these happen in your world. Placing them yourself doesn't count." }), finds);
-  root.append(el('div', { className: 'bar' }, B('All games', back), pauseB, stepB, undoB, B('Clear', () => { keep(); clear(); paint(); }), sceneS, speedS, viewB, saveB, loadB, full), el('div', { id: 'labbox' }, cv), info, tabs, items, el('div', { id: 'labfoot' }, el('label', {}, 'Brush size ', sizeI, sizeT), tip), more);
+  const info = el('p', { id: 'labinfo', className: 'labinfo muted' }), tip = el('p', { id: 'labtip', className: 'muted' }), tabs = el('div', { id: 'labtabs', className: 'labtabs' }), items = el('div', { id: 'labitems', className: 'labitems' });
+  root.append(el('div', { className: 'bar' }, B('All games', back), pauseB, stepB, undoB, B('Clear', () => { keep(); clear(); paint(); }), sceneS, speedS, viewB, saveB, loadB, full), el('div', { className: 'labbox' }, cv), info, el('div', { className: 'labfoot' }, el('label', {}, 'Brush size ', sizeI, sizeT), tip), tabs, items);
   if (!document.fullscreenEnabled) full.hidden = true; for (const b of [stepB, undoB, viewB, pauseB]) b.addEventListener('click', () => b.blur());
 
   const nice = k => TOOLS.find(t => t[0] === k)?.[1] ?? LIST[ID[k]].name;
   const css = e => e.key === 'rainbow' ? 'linear-gradient(90deg,#ff5d5d,#ffd24d,#5dff8a,#5db4ff,#c77dff)' : e.c.length > 1 ? `linear-gradient(135deg,${e.c[0]} 50%,${e.c[1]} 50%)` : e.c[0];
   function menu() {
     tabs.replaceChildren(...GROUPS.map(g => { const b = B(g, () => { group = g; menu(); tabs.querySelector('[aria-pressed=true]').focus({ preventScroll: true }); }); b.setAttribute('aria-pressed', g === group); return b; }));
-    const list = group === 'Tools' ? TOOLS.map(([k, n]) => [k, n]) : LIST.filter(e => e.group === group).map(e => [e.key, e.name, css(e)]);
+    const list = group === 'Tools' ? TOOLS.map(([k, n]) => [k, n]) : LIST.filter(e => group === 'All' ? e.group : e.group === group).map(e => [e.key, e.name, css(e)]);
     items.replaceChildren(...list.map(([k, n, color]) => { const b = B(n, () => choose(k)); b.dataset.k = k; if (color) { const i = el('i'); i.style.background = color; b.prepend(i); } b.setAttribute('aria-pressed', k === tool); return b; }));
   }
-  function choose(k) { tool = k; const t = TOOLS.find(t => t[0] === k), g = t ? 'Tools' : LIST[ID[k]].group; if (g && g !== group) { group = g; menu(); } for (const b of items.children) b.setAttribute('aria-pressed', b.dataset.k === k); tip.textContent = `${nice(k)}. ${t ? t[2] : LIST[ID[k]].info || ''}`; }
-  function goals() { sum.textContent = `Discoveries: ${got.size} of ${FINDS.length}`; finds.replaceChildren(...FINDS.map(([k, how]) => { const ok = got.has(k); return el('li', { className: ok ? 'got' : '' }, el('b', { textContent: ok ? LIST[ID[k]].name : '???' }), el('small', { textContent: how })); })); }
-  let note = 0, touched = false; // a scene doesn't earn discoveries until you do something in it
-  function check() {
-    if (!touched) made.clear(); if (!made.size) return; const now = FINDS.filter(([k]) => made.has(ID[k]) && !got.has(k)); made.clear(); if (!now.length) return;
-    for (const [k] of now) got.add(k); store.set('sandfinds', [...got]); goals(); info.textContent = `Discovered: ${now.map(([k]) => LIST[ID[k]].name).join(', ')}! ${got.size} of ${FINDS.length}`; info.classList.add('new'); note = performance.now() + 3500; found(got.size);
-  }
-
+  function choose(k) { tool = k; const t = TOOLS.find(t => t[0] === k), g = t ? 'Tools' : LIST[ID[k]].group; if (g && g !== group && group !== 'All') { group = g; menu(); } for (const b of items.children) b.setAttribute('aria-pressed', b.dataset.k === k); tip.textContent = `${nice(k)}. ${t ? t[2] : LIST[ID[k]].info || ''}`; }
   const keep = () => { undo.push({ w, h, W, cells: cells.slice(), temp: temp.slice(), shade: shade.slice(), data: data.slice() }); if (undo.length > 12) undo.shift(); };
   const clear = () => { parts = []; for (let y = 1; y <= h; y++) for (let x = 1; x <= w; x++) put(y * W + x, 0); };
   const pack = () => { const run = a => { const out = []; for (let y = 1; y <= h; y++) for (let x = 1; x <= w; x++) { const v = a[y * W + x]; if (out.at(-2) === v) out[out.length - 1]++; else out.push(v, 1); } return out; }; return { w, h, keys: LIST.map(e => e.key), cells: run(cells), data: run(data) }; };
@@ -251,7 +255,7 @@ export function initSandbox({ back, found }) {
       if (heatmap) { pixels[p] = t < ROOM ? mix(MID, COLD, Math.min(1, (ROOM - t) / 120)) : t < 500 ? mix(MID, WARM, (t - ROOM) / 480) : mix(WARM, WHITE, Math.min(1, (t - 500) / 1500)); continue; }
       let col = PAL[e * 8 + (shade[i] & 7)];
       if (flame[i] || e === fire) col = F[(shade[i] + now * (1 + (shade[i] & 1))) >> 1 & 3]; else if (e === ID.rainbow) col = HUE[(x * 3 + y * 3 + now * 2) & 255]; else if (e === ID.glitter && ((shade[i] + now) & 31) === 0) col = 0xffffffff;
-      else if (data[i] && e === lamp) col = 0xffa8f6ff; else if (data[i] && (e === ID.heater)) col = mix(col, HOTC, .7); else if (KIND[e] === GAS && !GLOW[e]) col = mix(SKY, col, .62);
+      else if (data[i] && LIT[e]) col = LIT[e]; else if (data[i] && (e === ID.heater)) col = mix(col, HOTC, .7); else if (KIND[e] === GAS && !GLOW[e]) col = mix(SKY, col, .62);
       else if (power[i] > 4) col = mix(col, LIVE, .55); else if (t > 480 && !GLOW[e]) col = mix(col, HOTC, Math.min(.75, (t - 480) / 900));
       pixels[p] = col;
     }
@@ -259,7 +263,7 @@ export function initSandbox({ back, found }) {
     c.putImageData(image, 0, 0);
     if (mouse) { c.strokeStyle = '#ffffffb0'; c.lineWidth = .5; const r = LIST[ID[tool]]?.one ? .5 : brush - .5; c.beginPath(); c.arc(mouse.x - .5, mouse.y - .5, r, 0, 7); c.stroke(); }
     pauseB.textContent = paused ? 'Resume' : 'Pause'; pauseB.setAttribute('aria-pressed', paused); viewB.setAttribute('aria-pressed', heatmap); undoB.disabled = !undo.length;
-    if (performance.now() > note) { info.classList.remove('new'); const i = mouse && (mouse.y | 0) * W + (mouse.x | 0), e = i ? cells[i] : 0; info.textContent = e > 1 ? `${LIST[e].name}, ${Math.round(temp[i])}°C` : paused ? 'Paused' : mouse ? 'Air' : 'Draw in the box to start.'; }
+    { const i = mouse && (mouse.y | 0) * W + (mouse.x | 0), e = i ? cells[i] : 0; info.textContent = e > 1 ? `${LIST[e].name}, ${Math.round(temp[i])}°C` : paused ? 'Paused' : mouse ? 'Air' : 'Draw in the box to start.'; }
   }
 
   // Drawing. Lines are filled in between two mouse positions, and holding still keeps pouring.
@@ -273,7 +277,7 @@ export function initSandbox({ back, found }) {
   const using = () => drawing === 2 ? 'erase' : tool;
   cv.onpointerdown = ev => {
     ev.preventDefault(); cv.focus({ preventScroll: true }); mouse = spot(ev); strong = ev.shiftKey; if (ev.button === 1) { const e = cells[(mouse.y | 0) * W + (mouse.x | 0)]; if (LIST[e].group) choose(LIST[e].key); return; }
-    try { cv.setPointerCapture(ev.pointerId); } catch {} keep(); touched = true; drawing = ev.button === 2 ? 2 : 1; dab(mouse.x, mouse.y, using(), true); paint();
+    try { cv.setPointerCapture(ev.pointerId); } catch {} keep(); drawing = ev.button === 2 ? 2 : 1; dab(mouse.x, mouse.y, using(), true); paint();
   };
   cv.onpointermove = ev => { const m = spot(ev); strong = ev.shiftKey; if (drawing && mouse) { const n = Math.ceil(Math.hypot(m.x - mouse.x, m.y - mouse.y) / Math.max(1, brush * .5)); for (let k = 1; k <= n; k++) dab(mouse.x + (m.x - mouse.x) * k / n, mouse.y + (m.y - mouse.y) * k / n, using()); } mouse = m; if (paused) paint(); };
   cv.onpointerup = cv.onpointercancel = ev => { drawing = 0; if (ev.pointerType !== 'mouse') mouse = null; }; cv.onpointerleave = () => { if (!drawing) mouse = null; }; cv.oncontextmenu = ev => ev.preventDefault(); cv.onauxclick = ev => ev.preventDefault();
@@ -295,11 +299,11 @@ export function initSandbox({ back, found }) {
     raf = requestAnimationFrame(loop); owed = Math.min(3, owed + Math.min(100, now - last) / 16.67 * speed); last = now;
     if (drawing && mouse) dab(mouse.x, mouse.y, using());
     if (paused) owed = 0; const t0 = performance.now(); while (owed >= 1) { owed--; turn(); if (performance.now() - t0 > 22) owed = 0; } // slow computers run slower instead of freezing
-    check(); if (shake > .2) { cv.style.transform = calm.matches ? '' : `translate(${(rnd() - .5) * shake}px,${(rnd() - .5) * shake}px)`; shake *= .86; } else if (shake) { shake = 0; cv.style.transform = ''; }
+    if (shake > .2) { cv.style.transform = calm.matches ? '' : `translate(${(rnd() - .5) * shake}px,${(rnd() - .5) * shake}px)`; shake *= .86; } else if (shake) { shake = 0; cv.style.transform = ''; }
     paint();
   }
   addEventListener('sic', e => { if (e.detail.type === 'pause' && on) { paused = true; paint(); } });
-  menu(); choose('sand'); goals();
+  menu(); choose('sand');
   return {
     open() { on = true; root.hidden = false; fit(); last = performance.now(); owed = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); },
     close() { if (!on) return false; on = false; drawing = 0; mouse = null; cancelAnimationFrame(raf); if (document.fullscreenElement) document.exitFullscreen(); root.hidden = true; return true; },

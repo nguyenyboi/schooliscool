@@ -15,7 +15,7 @@ import { initSearch } from './search.js';
 // between the files, and each is only checked off once it has really loaded, so a slow connection takes longer.
 const FILES = [
   ['css/style.css', 'Picking out the chalk colors'], ['fonts/cabin-sketch.woff2', 'Practicing the handwriting'], ['js/background.js', 'Waking up the background'], ['js/scenery.js', 'Painting the season'],
-  ['js/games.js', 'Stacking 151 games'], ['js/sandbox.js', 'Pouring the sand'], ['js/arcade.js', 'Plugging in the arcade'], ['js/tools.js', 'Finding the calculator'], ['js/links.js', 'Sorting the proxies'],
+  ['js/games.js', 'Stacking 152 games'], ['js/sandbox.js', 'Pouring the sand'], ['js/battle.js', 'Lining up the armies'], ['js/arcade.js', 'Plugging in the arcade'], ['js/tools.js', 'Finding the calculator'], ['js/links.js', 'Sorting the proxies'],
   ['js/ai.js', 'Passing notes to the AI'], ['js/chat.js', 'Waking up the chat bots'], ['js/main.js', 'Ringing the bell'],
 ];
 const SECONDS = 20;

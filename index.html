@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>School Is Cool</title>
-<meta name="description" content="151 games, handy tools, a proxy launcher, an offline AI and a bot chatroom.">
+<meta name="description" content="152 games, handy tools, a proxy launcher, an offline AI and a bot chatroom.">
 <meta name="theme-color" content="#10211c">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23173029'/><path d='M22 10c-2-3-11-3-11 1.5s11 3 11 7.5-9 5-12 1.5' fill='none' stroke='%23ffd95a' stroke-width='3.5' stroke-linecap='round'/></svg>">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=22">
-<script src="js/prefs.js?v=22"></script>
+<link rel="stylesheet" href="css/style.css?v=23">
+<script src="js/prefs.js?v=23"></script>
 </head>
 <body data-tab="main">
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -27,7 +27,7 @@
 </div>
 
 <header>
-  <div class="brand"><h1 class="logo">School <span>Is Cool</span></h1><div class="about muted"><p id="version" title="Site version">V1.22.0</p><p id="device" title="Your device"></p></div></div>
+  <div class="brand"><h1 class="logo">School <span>Is Cool</span></h1><div class="about muted"><p id="version" title="Site version">V1.23.0</p><p id="device" title="Your device"></p></div></div>
   <nav role="tablist" aria-label="Sections">
     <i id="pill" aria-hidden="true"></i>
     <button role="tab" id="t-main" aria-controls="main">Main</button>
@@ -65,7 +65,8 @@
       <p id="count" class="muted" role="status"></p>
       <div id="list"></div>
     </div>
-    <div id="lab" hidden></div>
+    <div id="lab" class="lab" hidden></div>
+    <div id="battle" class="lab" hidden></div>
     <div id="play" hidden>
       <div class="bar">
         <button id="back" class="btn">All games</button>
@@ -139,6 +140,6 @@
 
 <footer class="muted">Game icons: Twemoji, CC BY 4.0. AI: SmolLM2, Apache 2.0, running on llama.cpp.</footer>
 <script defer src="js/games.js"></script>
-<script type="module" src="js/main.js?v=22"></script>
+<script type="module" src="js/main.js?v=23"></script>
 </body>
 </html>

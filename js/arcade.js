@@ -2,9 +2,12 @@
 // (G, game, score, over, px, py, held, down, raf, text, DIR), which this module drives.
 import { $, el, store, pick, emit } from './util.js';
 import { initSandbox, NAME as SANDBOX } from './sandbox.js';
+import { initBattle, NAME as BATTLE } from './battle.js';
 
-// Not a canvas game like the others: it has its own screen, so it has no "make".
-G.push([SANDBOX, '🧪', '#ffd36e', 'Over 100 elements that fall, burn, melt, grow and explode. Like Sandboxels.', null]);
+// Not canvas games like the others: they have their own screens, so they have no "make".
+G.push([SANDBOX, '🧪', '#ffd36e', 'Over 200 elements that fall, burn, melt, grow and explode. Like Sandboxels.', null],
+  [BATTLE, '⚔️', '#ff7a6b', 'Draw armies, then watch them fight. Soldiers, zombies, dragons and more. Like Battle Draw.', null]);
+export const ENDLESS = [SANDBOX, BATTLE]; // no rounds to finish, so never the daily challenge
 
 const best = (n, v) => { const b = store.get('best', {}); if (v > (b[n] || 0)) { b[n] = v; store.set('best', b); } return b[n] || 0; };
 export const bestScores = () => store.get('best', {});
@@ -44,15 +47,16 @@ export function initGames() {
   apply();
 
   const setPause = v => { paused = v; $('pause').textContent = v ? 'Resume' : 'Pause'; };
-  const lab = initSandbox({ back: () => $('back').click(), found: n => { best(SANDBOX, n); emit('round', { name: SANDBOX, score: n, record: true }); } });
+  const back = () => $('back').click(), screens = { [SANDBOX]: initSandbox({ back }), [BATTLE]: initBattle({ back, ended: n => { const record = n > best(BATTLE, 0); best(BATTLE, n); emit('round', { name: BATTLE, score: n, record }); } }) }, closeScreens = () => Object.values(screens).filter(s => s.close()).length;
+  { const b = bestScores(); if (b[SANDBOX]) { delete b[SANDBOX]; store.set('best', b); apply(); } } // it used to keep score
   function start(i) {
-    lab.close();
+    closeScreens();
     cancelAnimationFrame(raf); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.shadowBlur = 0;
     const [n, , , how, make] = G[i];
     index = i; score = 0; over = false; px = 200; py = 0; held = {}; down = null; game = make?.() ?? null; setPause(false);
     recent = [n, ...recent.filter(r => r !== n)].slice(0, 30); store.set('recent', recent);
     $('browse').hidden = true; $('play').hidden = false; $('name').textContent = n; $('how').textContent = how; scrollTo(0, 0); emit('play', { name: n });
-    if (!make) { $('play').hidden = true; lab.open(); return; }
+    if (!make) { $('play').hidden = true; screens[n].open(); return; }
     let last = performance.now(), acc = 0;
     const loop = now => {
       raf = requestAnimationFrame(loop);
@@ -67,7 +71,7 @@ export function initGames() {
     raf = requestAnimationFrame(loop);
   }
   const stop = () => {
-    if (lab.close()) { $('browse').hidden = false; apply(); return; }
+    if (closeScreens()) { $('browse').hidden = false; apply(); return; }
     if ($('play').hidden) return;
     cancelAnimationFrame(raf); const name = G[index][0]; if (!over && score > best(name, 0)) emit('round', { name, score, record: true }); best(name, score); game = null;
     if (document.fullscreenElement) document.exitFullscreen();

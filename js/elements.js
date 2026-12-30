@@ -5,7 +5,7 @@
 //   wire 1 carries electricity, 2 only reacts to it. hard 0 to 1, resists blasts and acid. boom [radius, power] blows up when lit or shocked
 //   smash what the Smash tool turns it into. flow how far a liquid spreads per step. one: place a single one. info a tip
 export const SOLID = 1, POWDER = 2, LIQUID = 3, GAS = 4, ALIVE = 5;
-export const GROUPS = ['Tools', 'Land', 'Liquids', 'Life', 'Food', 'Solids', 'Gases', 'Energy', 'Weapons', 'Machines', 'Special'];
+export const GROUPS = ['All', 'Tools', 'Land', 'Liquids', 'Life', 'Food', 'Solids', 'Gases', 'Energy', 'Weapons', 'Machines', 'Special'];
 export const LIST = [{ key: 'air', name: 'Air', group: '', kind: 0, w: 0, c: ['#000000'] }];
 const add = (key, name, group, kind, w, c, more = {}) => LIST.push({ key, name, group, kind, w, c: c.split(' '), ...more });
 const S = SOLID, P = POWDER, L = LIQUID, A = GAS, V = ALIVE;
@@ -46,9 +46,9 @@ add('moltenglass', 'Molten glass', 'Liquids', L, 2.2, '#ffb84d #ffa733', { t: 13
 add('seed', 'Flower seed', 'Life', P, 1.2, '#d8b26a #c49d55', { burn: .1, ash: 'ash', info: 'Drop it on dirt or mud.' });
 add('treeseed', 'Tree seed', 'Life', P, 1.2, '#7c5a30 #8b6839', { burn: .1, ash: 'ash', info: 'Grows into a tree on dirt or mud.' });
 add('grassseed', 'Grass seed', 'Life', P, 1.2, '#b9d06a #a8c058', { burn: .1, ash: 'ash', info: 'Spreads across dirt.' });
-add('grass', 'Grass', '', S, .6, '#58b947 #4da83d #69c957', { burn: .25, last: 25, ash: 'ash', hi: [250, 'ash'] });
-add('stem', 'Stem', '', S, .6, '#4aa84a #3f9a42', { burn: .2, last: 30, ash: 'ash' });
-add('petal', 'Flower', '', S, .5, '#ff7eb3 #ffd24d #ff6b6b #b98cff #ffffff', { burn: .25, last: 20, ash: 'ash' });
+add('grass', 'Grass', 'Life', S, .6, '#58b947 #4da83d #69c957', { burn: .25, last: 25, ash: 'ash', hi: [250, 'ash'] });
+add('stem', 'Stem', 'Life', S, .6, '#4aa84a #3f9a42', { burn: .2, last: 30, ash: 'ash' });
+add('petal', 'Flower', 'Life', S, .5, '#ff7eb3 #ffd24d #ff6b6b #b98cff #ffffff', { burn: .25, last: 20, ash: 'ash' });
 add('trunk', 'Growing trunk', '', S, .7, '#7a5230 #865c38', { burn: .05, last: 160, ash: 'charcoal' });
 add('leaf', 'Leaves', 'Life', S, .5, '#3f9d45 #358c3b #4fb054', { burn: .22, last: 25, ash: '', smash: '' });
 add('ivy', 'Ivy', 'Life', S, .5, '#2f7d3f #3a8c4a', { burn: .2, last: 25, ash: 'ash', info: 'Climbs along walls.' });
@@ -171,6 +171,49 @@ add('goo', 'Gray goo', 'Special', P, 1.8, '#9aa3ad #868f99', { hi: [500, 'ash'],
 add('blackhole', 'Black hole', 'Special', S, 99, '#0b0212 #3b1060', { hard: 2, k: 0, one: 1, info: 'Pulls everything in.' });
 add('mystery', 'Mystery', 'Special', P, 1, '#ffffff #ffd24d', { info: 'Turns into something random.' });
 
+// More of everything
+const melt = (key, name, c, solid, t, w) => add(key, name, 'Liquids', L, w, c, { t: t + 200, lo: [t - 100, solid], flow: 2, slow: .5, glow: 1, wire: 1, k: .3, hard: .6 });
+const metal = (key, name, c, t, w, hard, hot) => { add(key, name, 'Solids', S, w, c, { hi: [t, 'molten' + key], wire: 1, k: .4, hard }); melt('molten' + key, 'Molten ' + name.toLowerCase(), hot, key, t, w - .1); };
+metal('silver', 'Silver', '#d9dee6 #c8ced8', 961, 10.5, .6, '#ffb066 #ff9c4d'); metal('aluminum', 'Aluminum', '#c3c9d1 #b3bac3', 660, 2.7, .5, '#ff9a5c #f58a4a'); metal('tin', 'Tin', '#b8bbb5 #a9aca6', 232, 7.3, .35, '#d9c9b8 #ccbba9'); metal('lead', 'Lead', '#5f6573 #6b7180', 327, 11.3, .4, '#a58f8a #98827d'); metal('bronze', 'Bronze', '#b87a3a #a96d30', 950, 8.8, .65, '#ff8f3a #f58028'); metal('titanium', 'Titanium', '#9aa3b0 #8c95a3', 1670, 4.5, .93, '#ff8a4a #ff9c60'); metal('tungsten', 'Tungsten', '#6d7480 #7a818e', 3420, 19.3, .95, '#ffd08a #ffc070');
+add('redsand', 'Red sand', 'Land', P, 1.6, '#c96a3c #b95c30 #d67a4a', { hi: [1100, 'moltenglass'] });
+add('wetsand', 'Wet sand', 'Land', P, 1.8, '#b89a5a #ab8d4e', { hi: [100, 'sand'], info: 'Dries back into sand.' });
+add('permafrost', 'Permafrost', 'Land', S, 1.6, '#7d94a3 #6f8695', { t: -15, hi: [4, 'mud'], hard: .3 });
+add('basalt', 'Basalt', 'Land', S, 2.8, '#46484f #3e4047 #50525a', { hi: [1050, 'lava'], hard: .65, smash: 'gravel' });
+add('limestone', 'Limestone', 'Land', S, 2.3, '#d6cdb4 #c9bfa5', { hi: [1200, 'lava'], hard: .4, smash: 'gravel', info: 'Acid and vinegar make it fizz.' });
+add('marble', 'Marble', 'Land', S, 2.6, '#eceaf0 #dcd9e3 #f6f5f9', { hi: [1200, 'lava'], hard: .5, smash: 'gravel' });
+add('coal', 'Coal', 'Land', P, 1.3, '#1f1f24 #2a2a30', { burn: .04, last: 240, ash: 'ash', hot: 1000 });
+add('sulfur', 'Sulfur', 'Land', P, 1.9, '#f3e04a #e6d23a', { burn: .2, last: 60, hot: 500, ash: 'poisongas', info: 'Burns into nasty smoke.' });
+add('sodiumsalt', 'Pink salt', 'Land', P, 1.3, '#f5b8b0 #eba79e');
+add('packedsnow', 'Packed snow', 'Land', S, .6, '#e3edf9 #d5e2f2', { t: -10, hi: [3, 'water'], smash: 'snow', hard: .05 });
+add('alcohol', 'Alcohol', 'Liquids', L, .79, '#dfe9f0 #d2dfe8', { burn: .8, at: 200, last: 30, ash: '', flow: 6, hi: [150, 'smoke'], info: 'Burns clean.' });
+add('gasoline', 'Gasoline', 'Liquids', L, .75, '#d9c25a #ccb44c', { burn: 1, at: 180, last: 30, flow: 6 });
+add('ink', 'Ink', 'Liquids', L, 1.02, '#1b1f3a #242a4c', { flow: 5, wet: 1 });
+add('glue', 'Glue', 'Liquids', L, 1.2, '#f4f2ea #eae7db', { flow: 1, slow: .04 });
+add('poison', 'Poison', 'Liquids', L, 1.05, '#7a3fb0 #8a4cc2', { flow: 5, info: 'Kills anything living.' });
+add('coffee', 'Coffee', 'Liquids', L, 1.01, '#4b2d1c #553522', { t: 70, flow: 6, wet: 1, hi: [100, 'steam'] });
+add('tea', 'Tea', 'Liquids', L, 1.01, '#b5692a #a85e22', { t: 70, flow: 6, wet: 1, hi: [100, 'steam'] });
+add('soda', 'Soda', 'Liquids', L, 1.04, '#5a2a1c #663322', { flow: 6, wet: 1, hi: [100, 'steam'], lo: [-3, 'ice'], info: 'Drop mints in it.' });
+add('lemonade', 'Lemonade', 'Liquids', L, 1.03, '#fff0a0 #fbe88c', { flow: 6, wet: 1, hi: [100, 'steam'], lo: [-3, 'ice'] });
+add('grapejuice', 'Grape juice', 'Liquids', L, 1.04, '#6b2a7d #78328c', { flow: 6, wet: 1, hi: [100, 'steam'], lo: [-3, 'ice'] });
+add('ketchup', 'Ketchup', 'Liquids', L, 1.2, '#cf2a22 #c1231c', { flow: 1, slow: .15 }); add('mustard', 'Mustard', 'Liquids', L, 1.2, '#e6b422 #d9a718', { flow: 1, slow: .15 }); add('syrup', 'Syrup', 'Liquids', L, 1.35, '#a5561a #964b14', { flow: 1, slow: .1 });
+add('meltedplastic', 'Melted plastic', 'Liquids', L, 1, '#6fc3c9 #82cfd4', { t: 260, lo: [150, 'plastic'], flow: 1, slow: .3 }); add('meltedwax', 'Melted wax', 'Liquids', L, .9, '#f6e8c0 #f0dfb0', { t: 90, lo: [45, 'wax'], flow: 2, slow: .4, burn: .1, last: 120, cool: .004 });
+add('moss', 'Moss', 'Life', S, .6, '#6a9a3a #5d8c30', { burn: .2, last: 20, ash: 'ash' });
+add('cactus', 'Cactus', 'Life', S, .9, '#3f8f4f #4aa05c #37804a', { burn: .04, last: 60, ash: 'ash', info: 'Drop it on sand. It grows by itself.' });
+add('mushroom', 'Mushroom', 'Life', P, .8, '#d8413a #f4ece0 #c9352f', { burn: .1, ash: 'ash' }); add('bamboo', 'Bamboo', 'Life', S, .6, '#8fbf4a #7fae3e', { burn: .15, last: 60, ash: 'charcoal', info: 'Grows straight up, fast.' }); add('coral', 'Coral', 'Life', S, 1.5, '#ff7f8f #ff9f6a #d977d9', { hard: .2 });
+add('ant', 'Ant', 'Life', V, 1.1, '#7a2a1c', { hi: [70, 'ash'], burn: .3, ash: 'ash' }); add('butterfly', 'Butterfly', 'Life', V, .8, '#ff9f3a #6ab8ff #ff7ac8', { hi: [70, 'ash'], burn: .4, ash: 'ash' }); add('firefly', 'Firefly', 'Life', V, .8, '#e8ff5a #c9f03a', { hi: [70, 'ash'], burn: .3, ash: 'ash' }); add('frog', 'Frog', 'Life', V, 1, '#57b947 #4aa83c', { hi: [70, 'cookedmeat'], burn: .05, ash: 'cookedmeat', info: 'Hops about and eats bugs.' }); add('snail', 'Snail', 'Life', V, 1.1, '#b98a5a #a87a4c', { hi: [70, 'ash'], burn: .1, ash: 'ash', info: 'Hates salt.' });
+add('potato', 'Potato', 'Food', P, 1.1, '#c49a5a #b68c4e', { hi: [120, 'bakedpotato'] }); add('bakedpotato', 'Baked potato', 'Food', P, 1, '#8f6232 #f2dc9a', { hi: [300, 'charcoal'] });
+add('rice', 'Rice', 'Food', P, 1.2, '#f7f3e6 #ece7d6'); add('wheat', 'Wheat', 'Food', S, .5, '#e0b84a #d3aa3c', { burn: .3, last: 20, ash: 'ash', smash: 'flour', info: 'Smash it into flour.' });
+add('tomato', 'Tomato', 'Food', P, 1, '#e03a2a #cf3022', { smash: 'ketchup' }); add('lemon', 'Lemon', 'Food', P, 1, '#ffe23a #f5d62c', { smash: 'lemonade' }); add('grape', 'Grape', 'Food', P, 1, '#7a3a9a #6b2f8a', { smash: 'grapejuice' }); add('watermelon', 'Watermelon', 'Food', P, 1, '#e84a5a #3a9a4a #f05c6a', { smash: 'juice' }); add('banana', 'Banana', 'Food', P, 1, '#ffe04a #f3d238'); add('strawberry', 'Strawberry', 'Food', P, 1, '#e8344a #f04a5c', { smash: 'juice' }); add('carrot', 'Carrot', 'Food', P, 1, '#f08a2a #e27c1e'); add('onion', 'Onion', 'Food', P, 1, '#e9d6e6 #c98ac0'); add('lettuce', 'Lettuce', 'Food', P, .7, '#8fd05a #7fc04c'); add('pepper', 'Pepper', 'Food', P, .6, '#3a3632 #5a544c');
+add('candy', 'Candy', 'Food', P, 1.2, '#ff5a8a #5ac8ff #ffd24d #8aff8a', { hi: [160, 'caramel'] }); add('mint', 'Mint candy', 'Food', P, 1.2, '#ffffff #d8f4ea', { info: 'Drop it in soda.' }); add('marshmallow', 'Marshmallow', 'Food', P, .5, '#fffafa #f6ecec', { hi: [110, 'toastedmarsh'], burn: .1, ash: 'charcoal' }); add('toastedmarsh', 'Toasted marshmallow', 'Food', P, .5, '#c98a4a #e8c08a', { hi: [260, 'charcoal'] });
+add('cookiedough', 'Cookie dough', 'Food', P, 1.2, '#d9b47a #5a3420 #dcb880', { hi: [100, 'cookie'] }); add('cookie', 'Cookie', 'Food', P, .9, '#b87a3a #4a2a18 #c28444', { hi: [260, 'charcoal'] }); add('yogurt', 'Yogurt', 'Food', L, 1.1, '#fdf3f3 #f7e4e6', { flow: 1, slow: .3 }); add('coffeebean', 'Coffee beans', 'Food', P, 1.1, '#5a3420 #4b2a18', { info: 'Add hot water.' }); add('tealeaf', 'Tea leaves', 'Food', P, .5, '#5a7a3a #4c6a30', { burn: .2, ash: 'ash', info: 'Add hot water.' });
+add('plastic', 'Plastic', 'Solids', S, 1, '#5ab4ba #6ac2c8', { hi: [180, 'meltedplastic'], burn: .03, at: 400, last: 80, k: .04 }); add('paper', 'Paper', 'Solids', S, .5, '#f7f5ee #ebe8de', { burn: .5, last: 12, ash: 'ash', hard: .02 }); add('cardboard', 'Cardboard', 'Solids', S, .5, '#c19a68 #b58e5c', { burn: .3, last: 40, ash: 'ash' }); add('cloth', 'Cloth', 'Solids', S, .5, '#c85a7a #ba4c6c', { burn: .3, last: 25, ash: 'ash' }); add('straw', 'Straw', 'Solids', S, .3, '#e6cb6a #d9bd5a', { burn: .6, last: 15, ash: 'ash' }); add('wax', 'Wax', 'Solids', S, .9, '#fbf0d0 #f3e6be', { hi: [60, 'meltedwax'], burn: .02, last: 200 }); add('foam', 'Foam', 'Solids', S, .1, '#fdfdfd #eef0f4', { burn: .3, last: 15, k: .01 });
+add('ruby', 'Ruby', 'Solids', S, 4, '#e0214a #ff4d6d #b8143a', { hard: .9, proof: 1 }); add('emerald', 'Emerald', 'Solids', S, 2.8, '#1fae6a #3fd08a #128a50', { hard: .85, proof: 1 }); add('sapphire', 'Sapphire', 'Solids', S, 4, '#2a5ae0 #4f7dff #1c44b8', { hard: .9, proof: 1 }); add('amethyst', 'Amethyst', 'Solids', S, 2.7, '#9a5ae0 #b57dff #7f42c4', { hard: .7, proof: 1 }); add('stainedglass', 'Stained glass', 'Solids', S, 2.2, '#ff6b6b #6bb8ff #ffd86b #7be08a #c98aff', { hi: [1200, 'moltenglass'], smash: 'shards', hard: .1, proof: 1 });
+add('propane', 'Propane', 'Gases', A, 1.5, '#c9b8a0 #bcab93', { burn: 1, at: 400, boom: [4, .15], info: 'Sinks to the floor and waits for a spark.' }); add('poisongas', 'Poison gas', 'Gases', A, 1.6, '#8a9a3a #7c8c30', { fade: .002, info: 'Kills anything living.' }); add('fog', 'Fog', 'Gases', A, 1.2, '#c3ccd6 #b6c0cb', { fade: .001, hi: [60, 'steam'] }); add('neon', 'Neon', 'Gases', A, .9, '#6a3a4a #75404f', { wire: 1, info: 'Glows when it gets power.' });
+add('bluefire', 'Blue fire', 'Energy', A, .2, '#3a7bff #6aa8ff #2a5ae0', { t: 2200, glow: 1, k: .2, fade: .03, info: 'Hotter than normal fire.' }); add('ember', 'Ember', 'Energy', P, .5, '#ff7a2a #ffb04a #d94a14', { t: 700, glow: 1, fade: .01 }); add('uranium', 'Uranium', 'Energy', P, 19, '#5ac83a #4ab42c #78e058', { hard: .7, info: 'Always hot. A big pile gets much hotter.' });
+add('dynamite', 'Dynamite', 'Weapons', P, 1.5, '#e04a3a #c93c2e', { boom: [9, .6], burn: .9, at: 200, wire: 2 }); add('c4', 'Plastic explosive', 'Weapons', S, 1.6, '#e6dfc4 #d9d1b4', { boom: [18, .85], burn: .01, at: 900, wire: 2, info: 'Fire barely bothers it. Electricity does.' }); add('napalm', 'Napalm', 'Weapons', L, .9, '#e8a03a #d9902c', { burn: 1, at: 150, last: 200, hot: 1100, flow: 2, slow: .3 }); add('landmine', 'Land mine', 'Weapons', S, 5, '#4a4f3a', { one: 1, boom: [9, .6], burn: .3, wire: 2, info: 'Goes off when something touches it.' }); add('firebomb', 'Fire bomb', 'Weapons', P, 3, '#ff7a2a', { one: 1 }); add('acidbomb', 'Acid bomb', 'Weapons', P, 3, '#a4f23c', { one: 1 }); add('smokebomb', 'Smoke bomb', 'Weapons', P, 3, '#8a8d96', { one: 1 });
+add('ledr', 'Red light', 'Machines', S, 3, '#5a2020', { wire: 1, hard: .3 }); add('ledg', 'Green light', 'Machines', S, 3, '#1f4a28', { wire: 1, hard: .3 }); add('ledb', 'Blue light', 'Machines', S, 3, '#1f2f5a', { wire: 1, hard: .3 }); add('fan', 'Fan', 'Machines', S, 5, '#7f8aa0 #98a3b8', { hard: .7, info: 'Blows things upward.' });
+add('confetti', 'Confetti', 'Special', P, .2, '#ff5d5d #ffd24d #5dff8a #5db4ff #c77dff'); for (const [k, n, c] of [['cred', 'Red', '#f0443e #e23a34'], ['corange', 'Orange', '#ff962e #f58a22'], ['cyellow', 'Yellow', '#ffe03c #f6d62e'], ['cgreen', 'Green', '#46c85a #3cbc50'], ['cblue', 'Blue', '#3f7cf0 #3570e4'], ['cpurple', 'Purple', '#9a56e6 #8d4ada'], ['cpink', 'Pink', '#ff86c0 #f77ab4'], ['cwhite', 'White', '#ffffff #f2f2f4'], ['cblack', 'Black', '#17171c #202027']]) add(k, n + ' powder', 'Special', P, 1.4, c);
+
 // When two things touch: "a b > what a becomes, what b becomes, chance". "-" stays the same, "0" disappears.
 export const REACT = `
 dirt water > mud 0 .1|mud water > - - 0|salt water > 0 saltwater .1|salt ice > 0 saltwater .05|salt snow > 0 saltwater .05|sand mud > - - 0
@@ -183,12 +226,6 @@ zombie virus > - 0 .1|person virus > zombie 0 .1|fish virus > slime virus .03|bi
 grass virus > virus - .02|leaf virus > virus - .02|petal virus > virus - .04|stem virus > virus - .02|ivy virus > virus - .02|algae virus > slime virus .02
 chlorine person > - bone .02|chlorine grass > 0 ash .02|chlorine leaf > 0 ash .02|chlorine petal > 0 ash .02|chlorine fish > - meat .02|chlorine bird > - meat .02|chlorine bug > - ash .02|sodium chlorine > salt 0 .2
 bug grass > - 0 .01|bug leaf > - 0 .006|bug petal > - 0 .01|bug sugar > - 0 .02|bird bug > - 0 .1|bird worm > - 0 .1|bird seed > - 0 .02|fish algae > - 0 .02|fish worm > - 0 .1
-bee petal > - honey .004|person apple > - 0 .05|person bread > - 0 .05|person cake > - 0 .08|person popcorn > - 0 .04|person icecream > - 0 .05|slime salt > water 0 .05|mercury gold > - - 0`;
-
-// Discoveries: only counted when they happen by themselves, not when you place the thing.
-export const FINDS = [
-  ['steam', 'Boil water'], ['ice', 'Freeze water'], ['mud', 'Get dirt wet'], ['saltwater', 'Make the water salty'], ['rock', 'Let lava cool down'], ['obsidian', 'Drop water on lava'], ['glass', 'Melt sand, then let it cool'], ['shards', 'Smash some glass'], ['brick', 'Bake clay'], ['concrete', 'Mix cement and wait'],
-  ['petal', 'Grow a flower'], ['leaf', 'Grow a tree'], ['grass', 'Plant a lawn'], ['honey', 'Send bees to the flowers'], ['bird', 'Hatch an egg'], ['zombie', 'Let a zombie catch someone'],
-  ['dough', 'Mix flour and water'], ['bread', 'Bake the dough'], ['toast', 'Bake it some more'], ['cake', 'Bake batter'], ['friedegg', 'Fry an egg'], ['popcorn', 'Pop the corn'], ['cookedmeat', 'Cook some meat'], ['caramel', 'Melt sugar'], ['juice', 'Squash an apple'], ['cheese', 'Make milk go sour'], ['butter', 'Mix milk like crazy'], ['icecream', 'Freeze milk'], ['chocmilk', 'Make chocolate milk'],
-  ['charcoal', 'Burn wood'], ['rust', 'Leave iron in water'], ['molteniron', 'Melt iron'], ['steel', 'Add carbon to melted iron'], ['hydrogen', 'Split water with electricity'], ['co2', 'Make a kitchen volcano'], ['salt', 'Mix two dangerous things into a safe one'], ['lamp', 'Light a lamp'], ['diamond', 'Blow up some charcoal'],
-];
+bee petal > - honey .004|person apple > - 0 .05|person bread > - 0 .05|person cake > - 0 .08|person popcorn > - 0 .04|person icecream > - 0 .05|slime salt > water 0 .05|mercury gold > - - 0
+sand water > wetsand 0 .05|limestone acid > 0 co2 .3|limestone vinegar > - co2 .02|soda mint > co2 - .35|coffeebean water > - coffee .05|tealeaf water > - tea .05|flour sugar > cookiedough 0 .02|lemon water > - lemonade .02|snail salt > slime 0 .3|snail sodiumsalt > slime 0 .3|sodiumsalt water > 0 saltwater .1|frog bug > - 0 .2|frog ant > - 0 .2|frog butterfly > - 0 .1|frog firefly > - 0 .1|ant sugar > - 0 .02|ant candy > - 0 .01|moltencopper moltentin > moltenbronze moltenbronze .1|coal molteniron > 0 steel .1|milk lemon > yogurt - .01|person cookie > - 0 .05|person candy > - 0 .05
+poison person > - bone .05|poison fish > - meat .05|poison bird > - meat .05|poison bug > - ash .05|poison ant > - ash .05|poison bee > - ash .05|poison worm > - ash .05|poison frog > - meat .05|poison snail > - ash .05|poison butterfly > - ash .05|poison firefly > - ash .05|poison grass > - ash .05|poison leaf > - ash .05|poison petal > - ash .05|poison stem > - ash .05|poisongas person > - bone .05|poisongas fish > - meat .05|poisongas bird > - meat .05|poisongas bug > - ash .05|poisongas ant > - ash .05|poisongas bee > - ash .05|poisongas worm > - ash .05|poisongas frog > - meat .05|poisongas snail > - ash .05|poisongas butterfly > - ash .05|poisongas firefly > - ash .05|poisongas grass > - ash .05|poisongas leaf > - ash .05|poisongas petal > - ash .05|poisongas stem > - ash .05`;
