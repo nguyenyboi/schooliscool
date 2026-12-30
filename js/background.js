@@ -199,7 +199,7 @@ export function startBackground(cv) {
   };
   const loop = now => {
     requestAnimationFrame(loop);
-    if (now - last < 32) return;
+    if (now - last < 32 || document.body.dataset.tab === 'main') return; // Main has its own scene
     const took = now - last, dt = Math.min(.1, took / 1000), n = wanted(); last = now;
     if (took < 400) gap += (took - gap) * .06; // longer gaps are just a hidden tab waking up
     if (n !== name) { name = n; cv.dataset.scene = n; build(); }

@@ -52,8 +52,11 @@ export function initSettings(root) {
     el('div', { className: 'row' }, el('label', { className: 'switch' }, own, el('span', { textContent: 'Use one color for every tab' })), color),
     row('Background', background, calm.matches ? 'Your device asks for less motion, so it stays still until you pick one.' : ''), toggle('motion', 'Smooth animations', 'Turning these off helps on slow computers.'));
 
+  // ---- Main page ----
+  group('Main page', row('Season', select('season', { '': 'Match the real season', winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' }), 'Changes the scene and logo on the Main tab. Theme and background settings only affect the other tabs.'));
+
   // ---- Opening ----
-  group('When the site opens', toggle('loading', 'Show the loading screen', 'It takes about 20 seconds, and you can always skip it.'), row('Start on', select('start', { games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat' })));
+  group('When the site opens', toggle('loading', 'Show the loading screen', 'It takes about 20 seconds, and you can always skip it.'), row('Start on', select('start', { main: 'Main', games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat' })));
 
   // ---- Restrictions ----
   const box = el('dialog', { className: 'sure' }), title = el('h2', { id: 'suretitle' }), words = el('p'), buttons = el('div', { className: 'bar' }); box.append(title, words, buttons); box.setAttribute('aria-labelledby', 'suretitle'); document.body.append(box);

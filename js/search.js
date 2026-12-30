@@ -7,7 +7,7 @@ import { THEMES, BACKGROUNDS } from './settings.js';
 
 export function initSearch({ show, play, surprise }) {
   const box = $('find'), inp = $('findin'), list = $('findlist'); let shown = [], at = 0;
-  const TABS = { games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat', settings: 'Settings' };
+  const TABS = { main: 'Main', games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat', settings: 'Settings' };
   const tool = s => () => { show('tools'); requestAnimationFrame(() => { s.scrollIntoView({ block: 'center' }); s.querySelector('input,textarea,select,button')?.focus({ preventScroll: true }); s.classList.add('found'); setTimeout(() => s.classList.remove('found'), 1500); }); };
   const items = [
     ...Object.entries(TABS).map(([k, t]) => ({ t, kind: 'Tab', go: () => show(k) })),
@@ -22,7 +22,7 @@ export function initSearch({ show, play, surprise }) {
   const mark = () => { [...list.children].forEach((o, i) => o.setAttribute('aria-selected', i === at)); const o = list.children[at]; inp.setAttribute('aria-activedescendant', o ? o.id : ''); o?.scrollIntoView({ block: 'nearest' }); };
   function draw() {
     const q = inp.value.trim().toLowerCase(), named = n => items.find(i => i.kind === 'Game' && i.t === n);
-    if (!q) shown = [{ ...named(dailyGame()), kind: "Today's game" }, ...store.get('recent', []).slice(0, 4).map(named).filter(Boolean).map(i => ({ ...i, kind: 'Played recently' })), ...items.slice(0, 8)];
+    if (!q) shown = [{ ...named(dailyGame()), kind: "Today's game" }, ...store.get('recent', []).slice(0, 4).map(named).filter(Boolean).map(i => ({ ...i, kind: 'Played recently' })), ...items.slice(0, 9)];
     else {
       let math = null; try { math = solve(inp.value); } catch {}
       shown = items.map(i => [score(i.t, q) + (i.kind.startsWith('Proxy') ? 0 : .2), i]).filter(([s]) => s > .2).sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => x[1]);

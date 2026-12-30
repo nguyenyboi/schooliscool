@@ -1,15 +1,23 @@
 // Your settings. A plain script in <head> so the name, icon and colors are right before anything is drawn.
 (() => {
   const KEY = 'sic_prefs', root = document.documentElement;
-  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', bg: '', motion: true, loading: true, start: 'games', chatter: 'normal', safe: true };
+  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', bg: '', motion: true, loading: true, start: 'main', season: '', chatter: 'normal', safe: true };
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
   if (saved.doodles === false && !saved.bg) saved.bg = 'none'; // older versions had an on/off switch
   delete saved.doodles;
+  if (!('season' in saved) && saved.start === 'games') delete saved.start; // Games was the default before there was a Main tab
   let icon = document.querySelector('link[rel=icon]'), defaultIcon = icon.href, defaultTitle = document.title;
   const prefs = window.prefs = { ...DEFAULTS, ...saved };
   prefs.safe = saved.safe !== false; // restrictions for the AI and chat
   const secret = v => Object.defineProperty(prefs, v[0], { value: v[1], enumerable: false });
 
+  // The season outside, going by the date and whether the clock is set to somewhere south of the equator.
+  secret(['seasonNow', () => {
+    const all = ['winter', 'spring', 'summer', 'autumn']; if (all.includes(prefs.season)) return prefs.season;
+    let zone = ''; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {}
+    const south = /^(Australia|Antarctica)\/|Auckland|Chatham|Johannesburg|Maseru|Mbabane|Maputo|Harare|Gaborone|Windhoek|Sao_Paulo|Buenos_Aires|Argentina|Montevideo|Santiago|Punta_Arenas|Asuncion|La_Paz|Lima|Fiji|Noumea/.test(zone);
+    return all[(Math.floor((new Date().getMonth() + 1) % 12 / 3) + (south ? 2 : 0)) % 4];
+  }]);
   secret(['apply', () => {
     document.title = prefs.name || defaultTitle;
     const want = prefs.logo || defaultIcon;
@@ -17,7 +25,7 @@
       const fresh = document.createElement('link'); fresh.rel = 'icon'; fresh.referrerPolicy = 'no-referrer'; fresh.href = want;
       icon.replaceWith(fresh); icon = fresh;
     }
-    root.dataset.theme = prefs.theme; root.dataset.motion = prefs.motion ? 'on' : 'off';
+    root.dataset.theme = prefs.theme; root.dataset.season = prefs.seasonNow(); root.dataset.motion = prefs.motion ? 'on' : 'off';
     root.classList.toggle('noload', !prefs.loading);
     if (prefs.accent) {
       const [r, g, b] = [1, 3, 5].map(i => parseInt(prefs.accent.slice(i, i + 2), 16));

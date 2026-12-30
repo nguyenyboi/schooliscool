@@ -3,6 +3,11 @@
 :root{color-scheme:dark;--board:#10211c;--panel:#17302a;--deep:#0b1814;--line:#31524a;--chalk:#f4f2e8;--dim:#a9beb6;
   --yellow:#ffd95a;--pink:#ff9ab3;--blue:#86ccff;--green:#93eaae;--orange:#ffb27a;--on:#10211c;--raise:#21423a;--glow:#1d5a6a88;--accent:var(--yellow);--r:12px}
 [data-tab=tools]{--accent:var(--blue)}[data-tab=proxies]{--accent:var(--orange)}[data-tab=ai]{--accent:var(--green)}[data-tab=chat]{--accent:var(--pink)}[data-tab=settings]{--accent:#cdb4ff}
+[data-tab=main]{--accent:var(--sa);--board:var(--sb);--panel:var(--sp);--deep:var(--sd);--line:var(--sl);--dim:var(--sm);--raise:var(--sr)}
+[data-season=winter]{--sa:#a9dcff;--sb:#13213f;--sp:#1d3058;--sd:#0c1730;--sl:#3f5a90;--sm:#b7c8e8;--sr:#294272;--ink:#fff;--halo:#0e2856}
+[data-season=spring]{--sa:#ffb3cf;--sb:#1b3a30;--sp:#25503f;--sd:#102820;--sl:#44806a;--sm:#bcdccb;--sr:#316650;--ink:#17392b;--halo:#f4fcff}
+[data-season=summer]{--sa:#ffd45e;--sb:#0b3f56;--sp:#12546f;--sd:#072c3d;--sl:#2f7f9d;--sm:#b4dbe8;--sr:#1a6785;--ink:#06364a;--halo:#eefbff}
+[data-season=autumn]{--sa:#ffb757;--sb:#2f1722;--sp:#47232c;--sd:#1f0e17;--sl:#7c4540;--sm:#e0c0ad;--sr:#5c2f35;--ink:#fff6e4;--halo:#3a1626}
 .custom body{--accent:var(--custom)}
 .custom .logo span{color:color-mix(in srgb,var(--custom) 60%,#fff)}
 [data-theme=midnight]{--board:#101a30;--panel:#182643;--deep:#0a1122;--line:#324670;--dim:#a8b6d3;--raise:#24375f;--glow:#4a2d7a88}
@@ -21,6 +26,15 @@ html{scrollbar-gutter:stable;background:var(--board)}
 body{margin:0;min-height:100dvh;color:var(--chalk);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:hidden;display:flex;flex-direction:column}
 body::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(70vw 60vh at 85% -5%,color-mix(in srgb,var(--accent) 20%,transparent),transparent 70%),radial-gradient(60vw 60vh at 0 105%,var(--glow),transparent 70%),var(--board)}
 #bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+html:has([data-tab=main]){scrollbar-gutter:auto;overflow:hidden}
+#scene,#season{display:none;position:fixed;inset:0;width:100vw;height:100vh;z-index:0}
+[data-tab=main] :is(#scene,#season){display:block;animation:fade .45s}[data-tab=main] #bg,[data-tab=main] footer{display:none}
+#season{touch-action:none;outline-offset:-4px}#season.can{cursor:grab}#season.hold{cursor:grabbing}
+[data-tab=main] main{position:relative;z-index:1;pointer-events:none;padding-top:0;padding-bottom:0}[data-tab=main] main>*{pointer-events:auto}
+#main{pointer-events:none!important;position:fixed;inset:var(--logo,40vh) 16px 0;display:grid;justify-items:center;align-content:start;gap:clamp(6px,1.4vh,14px);text-align:center;color:var(--ink)}
+#mood{font:700 clamp(1.5rem,min(4.4vw,5vh),2.7rem)/1.15 Figtree,sans-serif}#hint{max-width:58ch;font-weight:600;line-height:1.4;text-wrap:balance}
+#mood,#hint{text-shadow:0 0 5px var(--halo),0 0 12px var(--halo),0 1px 2px var(--halo)}#main .bar{position:absolute;left:30vw;bottom:calc(var(--floor,130px)/2 - 26px);transform:translateX(-50%);margin-left:-16px;flex-wrap:nowrap}@media(max-width:760px){#main .bar{left:50%;margin:0;bottom:max(12px,env(safe-area-inset-bottom))}}#main .btn{pointer-events:auto;box-shadow:0 4px 14px #0004}
+@keyframes fade{from{opacity:0}}#main.tight #hint{display:none}
 h1,h2,h3,p{margin:0}
 .muted{color:var(--dim);font-size:.9rem}
 .logo{font:700 clamp(1.7rem,3vw,2.2rem)/1 "Cabin Sketch",Figtree,sans-serif;white-space:nowrap}
@@ -178,5 +192,5 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
   .msg{max-width:90%}
 }
 @media(max-width:480px){header{gap:8px}header .brand{flex:1 1 0;flex-direction:column;align-items:flex-start;gap:1px}header .logo{font-size:min(1.6rem,6.3vw)}#device{font-size:.78rem;line-height:1.2}.quick{gap:6px}.quick .btn{padding:5px 10px;font-size:.85rem}}
-@media(max-width:380px){nav button{padding:8px 4px;font-size:.88rem}}
+@media(max-width:430px){nav button{padding:8px 5px;font-size:.86rem}}@media(max-width:360px){nav button{padding:8px 3px;font-size:.78rem}}
 @media(prefers-reduced-motion:reduce){*,::before{transition-duration:.01ms!important;animation-duration:.01ms!important}}

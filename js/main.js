@@ -6,6 +6,7 @@ import { initProxies } from './proxies.js';
 import { initAI } from './ai.js';
 import { initChat } from './chat.js';
 import { initSettings } from './settings.js';
+import { initSeason } from './season.js';
 import { initLevel } from './level.js';
 import { initSearch } from './search.js';
 
@@ -13,7 +14,7 @@ import { initSearch } from './search.js';
 // Goes through these files one at a time. The whole thing takes SECONDS, split unevenly
 // between the files, and each is only checked off once it has really loaded, so a slow connection takes longer.
 const FILES = [
-  ['css/style.css', 'Picking out the chalk colors'], ['fonts/cabin-sketch.woff2', 'Practicing the handwriting'], ['js/background.js', 'Waking up the background'],
+  ['css/style.css', 'Picking out the chalk colors'], ['fonts/cabin-sketch.woff2', 'Practicing the handwriting'], ['js/background.js', 'Waking up the background'], ['js/scenery.js', 'Painting the season'],
   ['js/games.js', 'Stacking 150 games'], ['js/arcade.js', 'Plugging in the arcade'], ['js/tools.js', 'Finding the calculator'], ['js/links.js', 'Sorting the proxies'],
   ['js/ai.js', 'Passing notes to the AI'], ['js/chat.js', 'Waking up the chat bots'], ['js/main.js', 'Ringing the bell'],
 ];
@@ -51,12 +52,12 @@ function loader() {
 }
 
 // ---- Tabs ----
-const names = ['games', 'tools', 'proxies', 'ai', 'chat', 'settings'], hooks = {};
-let current = 'games', settle = null;
+const names = ['main', 'games', 'tools', 'proxies', 'ai', 'chat', 'settings'], hooks = {};
+let current = 'main', settle = null;
 const fromHash = () => location.hash.replace(/^#\/?/, '');
 const movePill = () => { const b = $('t-' + current); $('pill').style.width = b.offsetWidth + 'px'; $('pill').style.transform = `translateX(${b.offsetLeft}px)`; };
 function show(name, focus) {
-  if (!names.includes(name)) name = 'games';
+  if (!names.includes(name)) name = 'main';
   const prev = current, changed = name !== prev;
   current = name; document.body.dataset.tab = name;
   names.forEach(n => { const b = $('t-' + n); b.setAttribute('aria-selected', n === name); b.tabIndex = n === name ? 0 : -1; });
@@ -87,7 +88,7 @@ names.forEach((n, i) => {
     if (j !== undefined) { e.preventDefault(); show(names[(j + names.length) % names.length], true); }
   };
 });
-addEventListener('popstate', () => show(fromHash() || 'games'));
+addEventListener('popstate', () => show(fromHash() || 'main'));
 addEventListener('resize', movePill); document.fonts?.ready.then(movePill);
 
 prefs.apply(); $('device').textContent = device();
@@ -95,7 +96,8 @@ startBackground($('bg')); prefs.loading ? loader() : $('loader').remove();
 hooks.games = initGames();
 initTools($('tools')); initProxies();
 hooks.ai = initAI(); hooks.chat = initChat(); hooks.settings = initSettings($('settings'));
+hooks.main = initSeason({ play: () => show('games') });
 const play = name => { show('games'); hooks.games.start(name); };
 initLevel(play); initSearch({ show, play, surprise: () => { show('games'); hooks.games.surprise(); } });
-show(fromHash() || prefs.start);
+show(fromHash() || prefs.start); if (current === 'main') hooks.main.show();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
