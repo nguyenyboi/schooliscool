@@ -30,13 +30,25 @@
     "last": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.uid === $uid && newData.exists() && (!data.exists() || data.child('at').val() < now - 2500)",
-        ".validate": "newData.hasChildren(['id', 'at'])",
+        ".write": "auth != null && auth.uid === $uid && newData.exists() && (!data.child('d').exists() || data.child('d').val() + (data.child('s').val() === 1 ? 60000 : (data.child('s').val() - 1) * 300000) <= now)",
+        ".validate": "newData.hasChildren(['id', 'at', 'w', 'c']) && ((newData.child('w').val() === now && newData.child('c').val() === 1 && (!data.exists() || data.child('w').val() <= now - 5000)) || (data.exists() && newData.child('w').val() === data.child('w').val() && newData.child('c').val() === data.child('c').val() + 1)) && ((newData.child('c').val() < 6 && newData.child('s').val() === data.child('s').val() && newData.child('d').val() === data.child('d').val()) || (newData.child('c').val() === 6 && newData.child('d').val() === now && ((data.child('d').exists() && (now - data.child('d').val() < 86400000) && newData.child('s').val() === data.child('s').val() + 1) || ((!data.child('d').exists() || !(now - data.child('d').val() < 86400000)) && newData.child('s').val() === 1))))",
         "id": {
           ".validate": "newData.isString() && newData.val().length < 40"
         },
         "at": {
           ".validate": "newData.val() === now"
+        },
+        "w": {
+          ".validate": "newData.isNumber()"
+        },
+        "c": {
+          ".validate": "newData.isNumber()"
+        },
+        "s": {
+          ".validate": "newData.isNumber()"
+        },
+        "d": {
+          ".validate": "newData.isNumber()"
         },
         "$x": {
           ".validate": false
@@ -58,7 +70,7 @@
               ".validate": "newData.val() === root.child('users').child(auth.uid).val()"
             },
             "t": {
-              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200 && !newData.val().matches(/(https?:|www[.]|[.](com|net|org|gg|io|me|tv|ly|xyz|link))/i) && !newData.val().matches(/([0-9]{7,}|[a-z0-9]@[a-z0-9])/i) && !newData.val().matches(/(fuck|nigg|fagg|porn|cunt|slut|whore|rapist|kys|k y s)/i)"
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300 && (newData.val().matches(/(https?:|www[.])/i) || !newData.val().matches(/([0-9]{7,}|[a-z0-9]@[a-z0-9])/i)) && !newData.val().matches(/(nigg|fagg|porn|rapist|kys|k y s)/i)"
             },
             "at": {
               ".validate": "newData.val() === now"

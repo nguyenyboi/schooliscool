@@ -54,4 +54,6 @@ It uses Firebase's free plan and stays hidden until `js/firebase-config.js` has 
 4. Project settings (the gear) > Your apps > the `</>` icon > register the app. Copy the `firebaseConfig` part into `js/firebase-config.js` as `export default { ... };`. It must include `databaseURL`. This part is public; a service account or private key is not, so never add one.
 5. To be the moderator: open the chat, click your name to copy your ID, then in Realtime Database > Data add `admins` > your ID > `true` (a boolean). You get Reports, Pause chat, Delete and Ban. Clearing the browser's data gives you a new ID.
 
+Six messages in 5 seconds is a timeout: 1 minute, then 5, 10, 15 and so on, starting over a day after the last one. The numbers are in `js/global.js` and in the rules; change both.
+
 A ban is tied to that ID, so someone who clears their browser data can come back. Pause chat stops everyone.
