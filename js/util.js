@@ -16,9 +16,18 @@ export function device(ua = navigator.userAgent, platform = navigator.userAgentD
   if (is(/Windows/)) return 'Windows'; if (is(/Mac/)) return 'Mac'; if (is(/Linux|X11/)) return 'Linux';
   return 'Unknown device';
 }
-// Browsers call Windows 10 and 11 the same thing in their user agent. Only navigator.userAgentData knows which it is (Chrome, Edge and Opera have it).
+// The device's system and its version. Browsers call Windows 10 and 11 the same thing in their user agent. Only navigator.userAgentData knows which it is (Chrome, Edge and Opera have it).
 export async function exactDevice() {
-  const name = device(), nt = navigator.userAgent.match(/Windows NT (\d+\.\d+)/)?.[1]; if (name !== 'Windows') return name;
+  const name = device(), ua = navigator.userAgent, nt = ua.match(/Windows NT (\d+\.\d+)/)?.[1];
+  if (name === 'iPhone' || name === 'iPad') { // no userAgentData here. Newer Safari stopped updating the iOS number, but its own version matches
+    const os = ua.match(/ OS (\d+)[_.](\d+)/), safari = ua.match(/Version\/(\d+)\.(\d+)/), v = safari && (!os || +safari[1] > +os[1]) ? safari : os;
+    return (name === 'iPad' ? 'iPadOS' : 'iOS') + (v ? ' ' + v[1] + (+v[2] ? '.' + v[2] : '') : '');
+  }
+  if (name === 'Android') {
+    try { const v = parseFloat((await navigator.userAgentData.getHighEntropyValues(['platformVersion'])).platformVersion); if (v) return 'Android ' + v; } catch {}
+    const v = !/Android 10; K\)/.test(ua) && ua.match(/Android (\d+(?:\.[1-9])?)/)?.[1]; return v ? 'Android ' + v : name; // "Android 10; K" is what Chrome says for every version
+  }
+  if (name !== 'Windows') return name;
   try {
     const { platformVersion } = await navigator.userAgentData.getHighEntropyValues(['platformVersion']), [big, small] = platformVersion.split('.').map(Number);
     if (big >= 13) return 'Windows 11'; if (big > 0) return 'Windows 10'; const old = { 1: 'Windows 7', 2: 'Windows 8', 3: 'Windows 8.1' }[small]; if (old) return old;
