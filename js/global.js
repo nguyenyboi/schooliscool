@@ -9,6 +9,7 @@ import { look, mine as self } from './gate.js';
 import { openPowers, power, tag, why as failed } from './powers.js';
 import { effect } from './notice.js';
 import { openWorld } from './world.js';
+import { pickName, nameWhy } from './names.js';
 import './music.js';
 
 const DAY = 86400000, HIDE_AT = 3; // reports from this many people hide a message
@@ -30,7 +31,7 @@ export function personal(t) {
 export function initPeople(bots) {
   if (!config) return bots; // not set up: only the bots
   const log = $('plog'), state = $('pstate'), input = $('pin');
-  let on = false, tab = store.get('chatside', 'bots'), rt = null, chan = null, starting = null, me = null, secret = '', name = '', admin = false, role = null, label = null, by = false, slowed = false, reason = '', banned = false, closed = false, live = false, reports = [], room = 'global', until = 0, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0;
+  let on = false, tab = store.get('chatside', 'bots'), rt = null, chan = null, starting = null, me = null, secret = '', name = '', admin = false, role = null, label = null, by = false, slowed = false, reason = '', banned = false, closed = false, live = false, reports = [], room = 'global', until = 0, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0, wanted = '';
   const muted = store.get('muted', {}), shown = new Map(); // message id -> { m, row }
   const left = s => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)) + `:${String(s % 60).padStart(2, '0')}`;
   const say = t => state.textContent = t, now = () => Date.now() + clock;
@@ -40,18 +41,18 @@ export function initPeople(bots) {
   const call = (fn, args) => rpc(`chat_${fn}`, { p_secret: secret, ...args });
   const connect = () => starting ??= (async () => {
     say('Connecting…'); secret = store.get('chatkey', ''); let who;
-    for (let i = 0; !who; i++) try { who = await call('join', { p_name: newcomer(ROLES[0], []).name }); } catch (e) { if (e.code !== 'name' || i > 4) throw e; } // that name was taken: try another
+    for (let i = 0; !who; i++) try { who = await call('join', { p_name: wanted || newcomer(ROLES[0], []).name }); } catch (e) { if (wanted || e.code !== 'name' || i > 4) throw e; } // that name was taken: try another
     if (who.secret) store.set('chatkey', secret = who.secret); // this is what makes you the same person next time
     ({ id: me, name, admin, role, by, banned, closed } = who); reason = who.why; clock = who.now - Date.now(); until = who.until || 0;
     badge(); look();
     const { RealtimeClient } = await import('../vendor/supabase-realtime.js');
     rt = new RealtimeClient(config.url.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: config.key } });
   })().catch(e => { starting = null; throw e; });
-  function badge() { $('pme').replaceChildren('You are ', el('b', { textContent: name }), ...tag(role, label)); $('pme').style.setProperty('--c', color(me)); $('padmin').hidden = !admin; $('ppowers').textContent = role === 'owner' ? 'Owner powers' : 'Moderator powers'; if (admin) owner('reports').catch(() => {}); }
+  function badge() { $('pme').replaceChildren('You are ', el('b', { textContent: name }), ...tag(role, label), el('button', { type: 'button', className: 'btn', textContent: 'Change name', onclick: () => pickName(name) })); $('pme').style.setProperty('--c', color(me)); $('padmin').hidden = !admin; $('ppowers').textContent = role === 'owner' ? 'Owner powers' : 'Moderator powers'; if (admin) owner('reports').catch(() => {}); }
   // The owner or a moderator changed something about you: banned, unbanned, muted, made moderator...
   addEventListener('sic-look', () => {
     if (!me || !self?.known) return; const was = banned; clock = self.now - Date.now(); ({ banned, by } = self); reason = self.why; if (self.until) { until = self.until; slowed = false; } else if (!slowed) until = 0;
-    if (self.name !== name || self.tag !== label) { ({ name, tag: label } = self); badge(); world?.rename(); } pin();
+    if (self.name !== name || self.tag !== label) { ({ name, tag: label } = self); badge(); world?.rename(me); } pin();
     if (self.role !== role) { role = self.role; admin = !!role; badge(); shown.forEach((_, k) => judge(k)); }
     if (banned && !was) out(); else if (was && !banned && on && tab === 'people') enter(room); else if (tab === 'people') ready();
   });
@@ -72,7 +73,8 @@ export function initPeople(bots) {
     const c = chan = rt.channel(`room:${to}`, { config: { private: true, presence: { key: me } } }), hear = (event, f) => c.on('broadcast', { event }, ({ payload }) => { if (c === chan) f(payload); });
     hear('msg', add); hear('del', ({ id }) => gone(id)); hear('flag', ({ id, f }) => { const s = shown.get(id); if (s) { s.m.f = f; judge(id); } if (admin) owner('reports'); });
     hear('closed', p => { closed = p.closed; ready(); }); hear('you', ({ u }) => { if (u === me) look(); });
-    hear('site', () => setTimeout(look, Math.random() * 1500)); hear('fx', ({ k, t }) => effect(k, t)); hear('world', e => world?.act(e)); hear('wipe', () => { log.replaceChildren(); shown.clear(); note('The owner cleared the chat.'); }); // a little spread out, so everyone doesn't ask at once
+    hear('site', () => setTimeout(look, Math.random() * 1500)); hear('fx', ({ k, t }) => effect(k, t)); hear('world', e => world?.act(e)); hear('name', ({ u, n }) => { if (!realName(n)) return; if (u === me) look(); shown.forEach(({ m, row }) => { if (m.u === u) { m.n = n; if (u !== me) row.querySelector('.who').firstChild.data = n; } }); world?.rename(u); });
+    hear('wipe', () => { log.replaceChildren(); shown.clear(); note('The owner cleared the chat.'); }); // a little spread out, so everyone doesn't ask at once
     c.on('presence', { event: 'sync' }, () => { if (c === chan) $('ponline').textContent = `${Object.keys(c.presenceState()).length} online`; });
     c.subscribe(async status => {
       if (c !== chan) return;
@@ -191,9 +193,13 @@ export function initPeople(bots) {
   async function join() {
     $('prules').hidden = true; log.hidden = $('pform').hidden = false; mutes();
     try { await connect(); if (on && tab === 'people' && !chan) enter(room); }
-    catch (e) { console.error(e); say('Couldn\'t connect. Your school\'s network might block it. '); state.append(el('button', { type: 'button', className: 'btn', textContent: 'Try again', onclick: join })); }
+    catch (e) {
+      if (wanted && e.code) { $('prules').hidden = false; log.hidden = $('pform').hidden = true; say(''); $('pnamesaid').textContent = nameWhy(e); store.set('peopleok', false); return $('pname').focus(); }
+      console.error(e); say('Couldn\'t connect. Your school\'s network might block it. '); state.append(el('button', { type: 'button', className: 'btn', textContent: 'Try again', onclick: join }));
+    }
   }
-  $('pok').onclick = () => { store.set('peopleok', true); join(); };
+  if (store.get('chatkey', '')) $('pnamerow').hidden = $('pnamesaid').hidden = true; // they already have one
+  $('pok').onclick = () => { wanted = $('pname').value.trim(); store.set('peopleok', true); join(); };
 
   function side(to) {
     tab = to; store.set('chatside', to); const p = to === 'people';

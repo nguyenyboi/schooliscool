@@ -10,9 +10,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=37">
+<link rel="stylesheet" href="css/style.css?v=38">
 <link rel="modulepreload" href="js/main.js">
-<script src="js/prefs.js?v=37"></script>
+<script src="js/prefs.js?v=38"></script>
 </head>
 <body data-tab="main">
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -28,7 +28,7 @@
 </div>
 
 <header>
-  <div class="brand"><h1 class="logo">School <span>Is Cool</span></h1><div class="about muted"><span id="oslogo"></span><div><p id="version" title="Site version">V1.35.0</p><p id="device" title="Your device"></p></div></div></div>
+  <div class="brand"><h1 class="logo">School <span>Is Cool</span></h1><div class="about muted"><span id="oslogo"></span><div><p id="version" title="Site version">V1.36.0</p><p id="device" title="Your device"></p></div></div></div>
   <nav role="tablist" aria-label="Sections">
     <i id="pill" aria-hidden="true"></i>
     <button role="tab" id="t-main" aria-controls="main">Main</button>
@@ -146,6 +146,7 @@
         <div id="prules">
           <h2>These are real people</h2>
           <ul><li>Don't share your real name, school, address, phone number, photos or accounts.</li><li>Be kind. People may swear here. Slurs, sexual messages and personal info are blocked, but filters miss things.</li><li>Links come from strangers. Don't open one you don't trust, and never type a password there.</li><li>If someone is mean or weird, press the dots on their message to mute or report them. Tell an adult if it worries you.</li><li>What you write is stored online for about a day. Reported messages are kept until they've been looked at.</li></ul>
+          <label id="pnamerow" class="setting"><span>Pick a name (blank for a random one)</span><input id="pname" type="text" maxlength="16" autocomplete="off" autocapitalize="none" spellcheck="false"></label><p id="pnamesaid" class="muted" role="status">3 to 16 letters, numbers or _. No slurs, sexual words or cussing.</p>
           <button id="pok" class="btn main">Got it, join</button>
         </div>
         <p id="ppin" hidden></p>

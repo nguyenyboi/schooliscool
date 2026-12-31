@@ -54,8 +54,8 @@ export function newcomer(role, here) {
   };
 }
 
-// Real people get names from the same word lists. Anything else was made by someone messing with the site.
-export const realName = n => { const m = /^([A-Z][a-z]+)_?([A-Z][a-z]+)\d{2,3}$/.exec(n); return !!m && FIRST.includes(m[1]) && SECOND.includes(m[2]); };
+// Real people start with a name from the same word lists and can pick their own. The server checks those (supabase/names.sql).
+export const realName = n => /^[A-Za-z0-9_]{3,20}$/.test(n);
 
 // Did you mean this bot? "@Sleepy", the full name, or its second word at the start or end of a message ("waffle, you there?").
 // Returns the message without the name, or null.

@@ -8,11 +8,11 @@ import { emojis } from './notice.js';
 
 export const tag = (role, own) => [...(role ? [el('span', { className: `tag ${role}`, textContent: role === 'owner' ? 'OWNER' : 'MOD' })] : []), ...(own ? [el('span', { className: 'tag own', textContent: own })] : [])];
 const TIMES = { 5: '5 minutes', 15: '15 minutes', 60: '1 hour', 360: '6 hours', 1440: '1 day', 10080: '1 week', 43200: '30 days' };
-const DID = { ban: 'banned', unban: 'unbanned', kick: 'kicked from the website', back: 'brought back', mute: 'muted', unmute: 'unmuted', mod: 'made a moderator', unmod: 'no longer a moderator', clear: 'messages deleted', pause: 'Chat paused', open: 'Chat opened', warn: 'warned', tag: 'got a new tag', rename: 'got a new name', notice: 'Announcement changed', pin: 'Pinned message changed', slow: 'Slow mode changed', word: 'Word blocked', unword: 'Word unblocked', wipe: 'Global chat cleared', shout: 'Shouted', tp: 'Everyone teleported', untp: '2D world closed', mode: '2D world changed', song: 'Song played' };
+const DID = { ban: 'banned', unban: 'unbanned', kick: 'kicked from the website', back: 'brought back', mute: 'muted', unmute: 'unmuted', mod: 'made a moderator', unmod: 'no longer a moderator', clear: 'messages deleted', pause: 'Chat paused', open: 'Chat opened', warn: 'warned', tag: 'got a new tag', rename: 'got a new name', notice: 'Announcement changed', pin: 'Pinned message changed', slow: 'Slow mode changed', word: 'Word blocked', unword: 'Word unblocked', wipe: 'Global chat cleared', shout: 'Shouted', tp: 'Everyone teleported', untp: '2D world closed', mode: '2D world changed', song: 'Song played', name: 'changed their name' };
 const call = (fn, args) => rpc(`chat_${fn}`, { p_secret: store.get('chatkey', ''), ...args });
 const when = at => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const btn = (text, onclick, main) => el('button', { type: 'button', className: 'btn' + (main ? ' main' : ''), textContent: text, onclick });
-export const why = e => ({ denied: 'You can\'t do that to them.', already: 'That\'s already done.', tag: 'Tags are up to 12 letters and numbers, and can\'t look like OWNER or MOD.', name: 'That name was taken. Try again.', word: 'Use 2 to 20 letters and numbers.', full: 'There\'s room for 20 songs. Delete one first.' })[e.code] || 'That didn\'t work. Check your internet and try again.';
+export const why = e => ({ denied: 'You can\'t do that to them.', already: 'That\'s already done.', tag: 'Tags are up to 12 letters and numbers, and can\'t look like OWNER or MOD.', name: 'That name is taken or isn\'t allowed.', word: 'Use 2 to 20 letters and numbers.', full: 'There\'s room for 20 songs. Delete one first.' })[e.code] || 'That didn\'t work. Check your internet and try again.';
 
 const box = el('dialog', { id: 'powers' }), title = el('h2', { id: 'powerstitle' }), body = el('div'), said = el('p', { className: 'muted' }), tabs = el('div', { className: 'bar' });
 said.setAttribute('role', 'status'); box.setAttribute('aria-labelledby', 'powerstitle'); box.append(el('div', { className: 'top' }, title, btn('Close', () => box.close())), tabs, said, body); document.body.append(box);
@@ -30,10 +30,10 @@ const ASK = {
   ban: n => [`Ban ${n}?`, 'They can\'t read or write in the chat. They\'ll see the reason.', 'Ban', WHY, 'ban'], kick: n => [`Kick ${n} off the whole website?`, 'The site closes for them. They\'ll see the reason.', 'Kick', WHY, 'ban'],
   mute: n => [`Mute ${n}?`, 'They can still read the chat.', 'Mute', WHY, 'mute'], mod: n => [`Make ${n} a moderator?`, 'They\'ll be able to warn, ban and mute people, delete messages, read reports, pause the chat and see this history. They can\'t kick people or touch you.', 'Make moderator'],
   clear: n => [`Delete everything ${n} said?`, 'Their messages disappear for everyone.', 'Delete messages'], warn: n => [`Warn ${n}`, 'It pops up on their screen. Nobody else sees it.', 'Send warning', 'Warning', '', true],
-  tag: (n, w) => [`Tag for ${n}`, 'Everyone sees it beside their name. Leave it blank for no tag.', 'Save tag', 'Tag, like VIP', '', false, w.tag || ''], rename: n => [`Give ${n} a new name?`, 'They get a new random name. It changes on their old messages too.', 'New name'],
+  tag: (n, w) => [`Tag for ${n}`, 'Everyone sees it beside their name. Leave it blank for no tag.', 'Save tag', 'Tag, like VIP', '', false, w.tag || ''], rename: n => [`Give ${n} a new name`, 'It changes on their old messages too.', 'Save name', 'New name (blank for a random one)'],
 };
 // Does one thing to one person. Resolves true if it happened.
-export async function power(p_do, u, n, w = {}) { const extra = ASK[p_do] ? await ask(...ASK[p_do](n, w)) : {}; if (!extra) return false; if (p_do === 'rename') extra.p_why = newcomer(ROLES[0], []).name; await call('power', { p_do, p_who: u, ...extra }); return true; }
+export async function power(p_do, u, n, w = {}) { const extra = ASK[p_do] ? await ask(...ASK[p_do](n, w)) : {}; if (!extra) return false; if (p_do === 'rename') extra.p_why = extra.p_why.trim() || newcomer(ROLES[0], []).name; await call('power', { p_do, p_who: u, ...extra }); return true; }
 
 function people(only = '') {
   const find = el('input', { type: 'search', placeholder: 'Find a name', autocomplete: 'off' }), pick = el('select', {}, new Option('Everyone', ''), new Option('Banned or kicked', 'banned'), new Option('Muted', 'muted'), new Option('Moderators', 'mods')), list = el('ul'); find.setAttribute('aria-label', 'Find a name'); pick.setAttribute('aria-label', 'Who to show'); pick.value = only;
@@ -53,7 +53,7 @@ function history(bans = true) {
   const load = async () => {
     const n = ++turn; try {
       const r = await call('log', { p_before: last, p_bans: bans }); if (n !== turn) return;
-      list.append(...r.list.map(a => el('li', {}, el('div', {}, ...(a.n ? [el('b', { textContent: a.n }), ` ${DID[a.did]}`] : [DID[a.did]]), a.mins ? ` for ${TIMES[a.mins] || `${a.mins} minutes`}` : '', el('small', { className: 'muted', textContent: [`${when(a.at)} by ${a.by}`, a.why && (a.n && !['tag', 'rename'].includes(a.did) ? `Reason: ${a.why}` : `“${a.why}”`)].filter(Boolean).join(' · ') })))));
+      list.append(...r.list.map(a => el('li', {}, el('div', {}, ...(a.n ? [el('b', { textContent: a.n }), ` ${DID[a.did]}`] : [DID[a.did]]), a.mins ? ` for ${TIMES[a.mins] || `${a.mins} minutes`}` : '', el('small', { className: 'muted', textContent: [`${when(a.at)} by ${a.by}`, a.why && (a.n && !['tag', 'rename', 'name'].includes(a.did) ? `Reason: ${a.why}` : `“${a.why}”`)].filter(Boolean).join(' · ') })))));
       if (!list.children.length) list.append(el('li', { className: 'muted', textContent: 'Nothing yet.' })); last = r.list.at(-1)?.id; more.hidden = r.list.length < 50;
     } catch (e) { if (n === turn) say(why(e)); }
   };

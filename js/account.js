@@ -5,10 +5,11 @@ import { ROLES, newcomer } from './people.js';
 import config, { rpc } from './chat-server.js';
 import { mine } from './gate.js';
 import { openPowers, tag } from './powers.js';
+import { pickName } from './names.js';
 
 const MINE = ['sic_account', 'sic_chatkey', 'sic_peopleok', 'sic_chatside', 'sic_out', 'sic_noticeseen', 'sic_musicoff', 'sic_volume']; // about this device, so not part of the save
 const WHY = {
-  user: 'Usernames are 3 to 16 letters, numbers or _.', pass: 'Pick a longer or less common password. It needs at least 8 characters.', taken: 'That username is taken.', wrong: 'Wrong username or password.',
+  user: 'Usernames are 3 to 16 letters, numbers or _.', pass: 'Pick a longer or less common password. It needs at least 8 characters.', taken: 'That username is taken.', bad: 'That username isn\'t allowed. No slurs, sexual words or cussing.', wrong: 'Wrong username or password.',
   locked: 'Too many wrong tries. Wait 5 minutes.', busy: 'Too many tries from here. Wait a while.', kicked: 'That account was kicked from this website.', denied: 'You\'ve been signed out. Sign in again.', data: 'Your save is too big for an account.',
 };
 const why = e => WHY[e.code] || 'Couldn\'t reach the server. Check your internet, or your school may block it.';
@@ -102,7 +103,7 @@ export function initAccount(root) {
       await push(); await rpc('account_out', { p_token: token(), p_all: all }); wipe();
     }, 'Saving and signing out…');
     body.replaceChildren(el('p', {}, 'Signed in as ', el('b', { textContent: account.user }), ...tag(mine?.role)), ...(mine?.role ? [button(mine.role === 'owner' ? 'Owner powers' : 'Moderator powers', () => openPowers())] : []), el('p', { id: 'saved', className: 'muted', textContent: 'Your save is kept in your account.' }),
-      el('div', { className: 'row' }, button('Sign out', () => leave(false), true), button('Sign out everywhere', () => leave(true)), button('Change password', change), button('Delete account', remove)), el('p', { className: 'muted', textContent: 'On a shared computer, sign out when you\'re done.' }));
+      el('div', { className: 'row' }, button('Sign out', () => leave(false), true), button('Sign out everywhere', () => leave(true)), button('Change chat name', () => pickName(mine?.name)), button('Change password', change), button('Delete account', remove)), el('p', { className: 'muted', textContent: 'On a shared computer, sign out when you\'re done.' }));
   }
   function wipe() { stopped = true; put({}); prefs.reset(); localStorage.removeItem('sic_account'); localStorage.removeItem('sic_chatkey'); restart(); }
   const small = (go, fields, f, doing) => { const form = el('form', {}, el('input', { type: 'text', name: 'username', autocomplete: 'username', value: account.user, hidden: true }), ...fields, el('div', { className: 'row' }, el('button', { className: 'btn main', textContent: go }), button('Cancel', () => { say(''); draw(); }))); form.onsubmit = e => { e.preventDefault(); run(f, doing); }; say(''); body.replaceChildren(form); form.querySelector('input:not([hidden])').focus(); };

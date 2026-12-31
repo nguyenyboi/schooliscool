@@ -113,7 +113,7 @@ export function openWorld(o) {
   return {
     close, at: () => `${Math.round(me.x)},${Math.max(0, Math.round(me.y))}`,
     update(w) { mode = MODES[w.mode] ? w.mode : 'normal'; set = MODES[mode]; until = w.until; count(); },
-    rename() { unknown.add(o.me); names(); },
+    rename(u) { if (players.has(u)) { unknown.add(u); names(); } },
     act({ k, at, u }) { if (k === 'launch') { me.vy = -1700; me.ground = false; jumps = 1; } else if (k === 'bring' && u !== o.me && /^\d+,\d+$/.test(at)) { const [ax, ay] = at.split(',').map(Number); me.x = Math.max(30, Math.min(W - 30, ax + Math.random() * 160 - 80)); me.y = Math.min(FLOOR, ay) - 60; me.vx = me.vy = 0; } },
     say(u, t) {
       const p = players.get(u); if (!p) return; x.font = `600 15px ${font}`; const lines = ['']; const long = [...t].length > 120 ? [...t].slice(0, 118).join('') + '…' : t;
