@@ -37,7 +37,9 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/account.js`, `supabase/accounts.sql` | Signing in, and keeping the save in the account |
 | `js/gate.js`, `js/powers.js`, `js/notice.js`, `supabase/owner.sql`, `supabase/powers.sql` | Kicking people off the site, and the panel for the owner and moderators |
 | `js/os.js`, `css/os.css` | Test OS: the desktop, its windows and the browser |
-| `js/osapps.js` | Apps that only exist in Test OS: Notepad, Paint, Files, Terminal, Task Manager, Personalize |
+| `js/osapps.js` | Apps that only exist in Test OS: Notepad, Paint, Files, Task Manager, Personalize |
+| `js/osterm.js`, `js/oscmds.js` | The Terminal, and what every Windows command does (from Microsoft's docs, CC BY 4.0) |
+| `js/osmemz.js` | MEMZ.exe: a harmless pretend version that only draws on the Test OS desktop |
 | `js/names.js`, `supabase/names.sql` | Picking a chat name, and the list of what isn't allowed in one |
 | `js/world.js`, `js/music.js`, `supabase/world.sql` | The 2D world, and music for everyone |
 | `js/ai.js` | Loads and runs the AI |

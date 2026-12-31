@@ -1,6 +1,8 @@
-// The apps that only exist in Test OS: Notepad, Paint, Files, Terminal, Task Manager and Personalize. Each gets its window (w) and what os.js offers (os).
+// The apps that only exist in Test OS: Notepad, Paint, Files, Task Manager and Personalize. (Terminal is in js/osterm.js and MEMZ.exe in js/osmemz.js.) Each gets its window (w) and what os.js offers (os).
 // Notes are part of the save, so an account keeps them. Pictures are too big for that and stay on this device.
-import { el, store, calc } from './util.js';
+import { el, store } from './util.js';
+import { terminal } from './osterm.js';
+import { memz } from './osmemz.js';
 
 // ---- files ----
 const KEYS = { note: 'osnotes', pic: 'ospics' };
@@ -14,10 +16,10 @@ export const files = {
   save: f => { const l = list(f.kind), i = l.findIndex(x => x.id === f.id); if (i < 0) l.push(f); else l[i] = f; return write(f.kind, l); }, // false when the browser's storage is full
   drop: ids => { for (const k in KEYS) { const l = list(k), rest = l.filter(f => !ids.includes(f.id)); if (rest.length < l.length) write(k, rest); } },
   url: f => f.kind === 'pic' ? f.data : URL.createObjectURL(new Blob([f.data], { type: 'text/plain' })),
-  download: f => { const a = el('a', { href: files.url(f), download: `${f.name}.${f.kind === 'pic' ? (/^data:image\/(\w+)/.exec(f.data)[1]) : 'txt'}` }); a.click(); if (f.kind !== 'pic') setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+  download: f => { const a = el('a', { href: files.url(f), download: /\.\w{1,5}$/.test(f.name) ? f.name : `${f.name}.${f.kind === 'pic' ? (/^data:image\/(\w+)/.exec(f.data)[1]) : 'txt'}` }); a.click(); if (f.kind !== 'pic') setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
 };
 addEventListener('storage', e => { if (Object.values(KEYS).includes(e.key?.slice(4))) dispatchEvent(new Event('os-files')); });
-const FULL = 'There\'s no room left in this browser. Delete some pictures in Files.';
+export const FULL = 'There\'s no room left in this browser. Delete some pictures in Files.';
 const btn = (text, onclick, main) => el('button', { type: 'button', className: 'btn' + (main ? ' main' : ''), textContent: text, onclick });
 const later = (f, ms) => { let t = 0; const go = () => { t = 0; f(); }; return { soon() { clearTimeout(t); t = setTimeout(go, ms); }, now() { if (t) { clearTimeout(t); go(); } } }; };
 const labelled = (node, name) => { node.setAttribute('aria-label', name); return node; };
@@ -95,24 +97,6 @@ function filesApp(w, os) {
   w.show = k => { if (PLACES[k]) { where = k; draw(); } }; addEventListener('os-files', draw); w.stop = () => removeEventListener('os-files', draw); draw();
 }
 
-// ---- Terminal ----
-function terminal(w, os) {
-  const out = el('div', { className: 'oterm' }), line = labelled(el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: false }), 'Command'), past = []; let at = 0, rain = 0; out.setAttribute('role', 'log');
-  const say = (t, c = '') => { out.append(el('p', { textContent: t, className: c })); while (out.children.length > 400) out.firstChild.remove(); out.scrollTop = out.scrollHeight; };
-  const find = n => files.all().find(f => !f.bin && f.name.toLowerCase() === n.toLowerCase()), app = n => Object.keys(os.APPS).find(k => k === n.toLowerCase() || os.APPS[k][0].toLowerCase() === n.toLowerCase());
-  const DO = {
-    help: ['Show this list', () => Object.entries(DO).forEach(([k, v]) => say(`${k.padEnd(10)}${v[0]}`))], ls: ['List your files', () => { const l = files.all().filter(f => !f.bin); l.length ? l.forEach(f => say(`${f.kind === 'pic' ? 'picture' : 'note   '}  ${f.name}`)) : say('No files yet.'); }],
-    cat: ['Read a note: cat name', a => { const f = find(a); say(!f ? 'No file has that name.' : f.kind === 'pic' ? 'That\'s a picture. Try: open ' + f.name : f.data || '(empty)'); }], write: ['Make a note: write name = text', a => { const [n, ...t] = a.split('='); if (!clean(n) || !t.length) return say('Like this: write shopping = milk, eggs'); const old = find(clean(n)); if (old && old.kind !== 'note') return say('A picture has that name.'); say(files.save(old ? { ...old, data: t.join('=').trim(), at: Date.now() } : files.make('note', clean(n), t.join('=').trim())) ? 'Saved.' : FULL); }],
-    rm: ['Move a file to the bin: rm name', a => { const f = find(a); if (!f) return say('No file has that name.'); files.save({ ...f, bin: true }); say(`${f.name} is in the bin.`); }], open: ['Open an app, game or file', a => { const k = app(a), f = find(a), g = os.games().find(n => n.toLowerCase() === a.toLowerCase()); if (k) os.openApp(k); else if (g) os.openApp('games', { game: g }); else if (f) os.openApp(f.kind === 'pic' ? 'paint' : 'notepad', { file: f.id }); else say('Nothing is called that. Try: apps'); }],
-    apps: ['List the apps', () => say(Object.values(os.APPS).map(x => x[0]).join(', '))], close: ['Close an app: close name', a => { const k = app(a); if (k && os.wins.has(k)) os.close(k); else say('That isn\'t open.'); }], calc: ['Do math: calc 2 * (3 + 4)', a => { try { say(String(calc(a))); } catch { say('I can\'t work that out.'); } }],
-    date: ['The date and time', () => say(new Date().toLocaleString())], echo: ['Say something back', a => say(a)], coin: ['Flip a coin', () => say(Math.random() < .5 ? 'Heads' : 'Tails')], roll: ['Roll a die', () => say(String(1 + Math.random() * 6 | 0))], sysinfo: ['About this device', () => { say(`Test OS on ${document.getElementById('device').textContent}`); say(`Screen     ${innerWidth} x ${innerHeight}`); say(`Processor  ${navigator.hardwareConcurrency || '?'} threads`); say(`Site       ${document.getElementById('version').textContent}`); say(`Files      ${files.all().length}`); }],
-    matrix: ['You know what this does', () => { clearInterval(rain); let n = 0; rain = setInterval(() => { say(Array.from({ length: Math.min(70, out.clientWidth / 9 | 0) }, () => Math.random() < .35 ? String.fromCharCode(0x30a0 + Math.random() * 90) : ' ').join('')); if (++n > 60) clearInterval(rain); }, 60); }], lock: ['Lock the screen', () => os.lock()], clear: ['Clear the screen', () => { clearInterval(rain); out.replaceChildren(); }], exit: ['Close the terminal', () => os.close('terminal')],
-  };
-  const run = t => { say(`> ${t}`, 'you'); const [, c, a] = /^(\S+)\s*([\s\S]*)$/.exec(t) || []; if (!c) return; if (Object.hasOwn(DO, c.toLowerCase())) DO[c.toLowerCase()][1](a.trim()); else say(`"${c}" isn't a command. Type help.`); };
-  line.onkeydown = e => { if (e.key === 'Enter') { const t = line.value.trim(); line.value = ''; if (t) { past.push(t); at = past.length; run(t); } } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); at = Math.max(0, Math.min(past.length, at + (e.key === 'ArrowUp' ? -1 : 1))); line.value = past[at] || ''; } };
-  w.body.classList.add('ocmd'); w.body.append(out, el('label', {}, '> ', line)); out.onclick = () => { if (!String(getSelection())) line.focus(); }; w.first = line; w.stop = () => clearInterval(rain); say('Test OS terminal. Type help to see the commands.');
-}
-
 // ---- Task Manager ----
 function manager(w, os) {
   const stats = el('div', { className: 'ostats' }), rows = el('ul', { className: 'oprocs' }), t0 = performance.now(); let frames = 0, last = performance.now(), raf = 0, was = '';
@@ -145,5 +129,5 @@ function personalize(w, os) {
 // Name, picture, colors, what builds it, and the size its window starts with.
 export const EXTRA = {
   notepad: ['Notepad', '📝', '#e8f4ff,#6aa9e0', notepad, 640, 480], paint: ['Paint', '🎨', '#fff1d6,#e58ac0', paint, 940, 680], files: ['Files', '📁', '#fff0b0,#e9b23c', filesApp, 780, 520],
-  terminal: ['Terminal', '⌨️', '#4a5268,#171b26', terminal, 700, 440], manager: ['Task Manager', '📊', '#c9f0ff,#3e8fb8', manager, 560, 480], personalize: ['Personalize', '🖌️', '#ffd3ec,#9a6be0', personalize, 720, 600],
+  terminal: ['Terminal', '⌨️', '#4a5268,#171b26', terminal, 860, 520], manager: ['Task Manager', '📊', '#c9f0ff,#3e8fb8', manager, 560, 480], personalize: ['Personalize', '🖌️', '#ffd3ec,#9a6be0', personalize, 720, 600], memz: ['MEMZ.exe', '👾', '#3a3f4b,#0b0c10', memz, 560, 560],
 };

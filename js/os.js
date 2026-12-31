@@ -292,7 +292,7 @@ function shortcut(k, name, sign, run, more) {
   b.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); ctx(e.clientX, e.clientY, more()); }; return b;
 }
 // What the apps in js/osapps.js can use.
-const OS = { APPS, WALLS, KEYS, wins, icon, look, setLook, openApp: (...a) => openApp(...a), close: k => { const w = wins.get(k); if (w) close(w); }, ctx, ask, lock, games: gameNames, front: () => front, since: () => began, tidy: () => { spots({ icons: {} }); icons(); } };
+const OS = { APPS, WALLS, KEYS, wins, icon, look, setLook, openApp: (...a) => openApp(...a), close: k => { const w = wins.get(k); if (w) close(w); }, ctx, ask, lock, leave: () => stopOS(), restart: () => { const again = onexit; onexit = null; stopOS(); setTimeout(() => startOS({ exit: again }), 350); }, games: gameNames, front: () => front, since: () => began, tidy: () => { spots({ icons: {} }); icons(); } };
 const flush = () => { for (const w of wins.values()) w.flush?.(); };
 // Clicking in a frame doesn't reach this page, so it's noticed by where the keyboard went.
 const watch = () => { const f = document.activeElement; if (f === active) return; active = f; if (f?.tagName === 'IFRAME') for (const w of wins.values()) if (w.frame === f && !w.min) focus(w); };
