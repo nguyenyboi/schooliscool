@@ -259,3 +259,10 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
 #plog .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#plog .me .acts{justify-content:flex-end}#plog .acts .btn{padding:6px 12px;min-height:0;font-size:.85rem}#plog .flagged .b{outline:2px dashed #ff8a7a}
 @media(max-width:760px){#people{height:calc(100dvh - 250px)}#people aside{flex-flow:row wrap;align-items:center}#people aside h2{display:block;font-size:1rem}#pnote{display:none}#prooms{display:flex;flex-wrap:wrap;flex:1 1 100%;gap:6px}#prooms .btn{padding:6px 10px;font-size:.85rem}#pjoin{flex:1 1 150px}#pjoin input{padding:5px 10px}}
 .msg .b a{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
+
+/* owner powers */
+.tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:.68rem;font-weight:800;letter-spacing:.04em;vertical-align:middle;background:#9fd0ff;color:#0b1814}.tag.owner{background:#ffd95a}
+#powers{width:min(680px,calc(100vw - 24px))}#powers .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}#powers>.bar{margin-bottom:12px}#powers>.bar [aria-pressed=true]{background:var(--accent);color:var(--on);border-color:transparent}#powers [role=status]{margin:0 0 10px}#powers [role=status]:empty{display:none}
+#powers .find{display:flex;flex-wrap:wrap;gap:8px}#powers .find>*{flex:1 1 170px;min-width:0}#powers li{padding:12px 0;border-bottom:1px solid var(--line)}#powers li small{display:block;margin-top:3px;overflow-wrap:anywhere}#powers li.off b{text-decoration:line-through}#powers .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#powers .acts .btn{padding:6px 12px;min-height:0;font-size:.85rem}
+.sure form{display:grid;gap:12px}.sure form p{margin:0}.sure .setting>*{width:100%}
+#kicked{min-height:100dvh;display:grid;align-content:center;justify-items:center;gap:14px;text-align:center;padding:24px}#kicked p{margin:0;max-width:46ch;overflow-wrap:anywhere}

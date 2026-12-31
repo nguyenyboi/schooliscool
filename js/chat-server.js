@@ -7,6 +7,6 @@ export default config;
 export async function rpc(name, args, last = false) {
   const body = JSON.stringify(args), res = await fetch(`${config.url}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: config.key, 'Content-Type': 'application/json' }, body, keepalive: last && body.length < 60000, signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`The server answered ${res.status}`);
-  const out = await res.json(); if (out.error) throw Object.assign(new Error(out.error), { code: out.error, until: out.until });
+  const out = await res.json(); if (out.error) throw Object.assign(new Error(out.error), { code: out.error, until: out.until, by: out.by });
   return out;
 }

@@ -5,6 +5,8 @@ import { $, el, store } from './util.js';
 import { check, HELP } from './safety.js';
 import { ROLES, newcomer, realName } from './people.js';
 import config, { rpc } from './chat-server.js';
+import { look, mine as self } from './gate.js';
+import { openPowers, power, tag, why as failed } from './powers.js';
 
 const DAY = 86400000, HIDE_AT = 3; // reports from this many people hide a message
 // No waiting between messages, but 6 within 5 seconds is a timeout: 1 minute, then 5, 10, 15... The server counts.
@@ -25,8 +27,9 @@ export function personal(t) {
 export function initPeople(bots) {
   if (!config) return bots; // not set up: only the bots
   const log = $('plog'), state = $('pstate'), input = $('pin');
-  let on = false, tab = store.get('chatside', 'bots'), rt = null, chan = null, starting = null, me = null, secret = '', name = '', admin = false, banned = false, closed = false, live = false, reports = [], room = 'global', until = 0, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0;
+  let on = false, tab = store.get('chatside', 'bots'), rt = null, chan = null, starting = null, me = null, secret = '', name = '', admin = false, role = null, by = false, reason = '', banned = false, closed = false, live = false, reports = [], room = 'global', until = 0, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0;
   const muted = store.get('muted', {}), shown = new Map(); // message id -> { m, row }
+  const left = s => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)) + `:${String(s % 60).padStart(2, '0')}`;
   const say = t => state.textContent = t, now = () => Date.now() + clock;
   $('sides').hidden = false;
 
@@ -36,15 +39,21 @@ export function initPeople(bots) {
     say('Connecting…'); secret = store.get('chatkey', ''); let who;
     for (let i = 0; !who; i++) try { who = await call('join', { p_name: newcomer(ROLES[0], []).name }); } catch (e) { if (e.code !== 'name' || i > 4) throw e; } // that name was taken: try another
     if (who.secret) store.set('chatkey', secret = who.secret); // this is what makes you the same person next time
-    ({ id: me, name, admin, banned, closed } = who); clock = who.now - Date.now(); until = who.until || 0;
-    $('pme').replaceChildren('You are ', el('b', { textContent: name })); $('pme').style.setProperty('--c', color(me)); $('padmin').hidden = !admin;
-    if (admin) owner('reports');
+    ({ id: me, name, admin, role, by, banned, closed } = who); reason = who.why; clock = who.now - Date.now(); until = who.until || 0;
+    badge(); look();
     const { RealtimeClient } = await import('../vendor/supabase-realtime.js');
     rt = new RealtimeClient(config.url.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: config.key } });
   })().catch(e => { starting = null; throw e; });
+  function badge() { $('pme').replaceChildren('You are ', el('b', { textContent: name }), ...tag(role)); $('pme').style.setProperty('--c', color(me)); $('padmin').hidden = !admin; $('ppowers').textContent = role === 'owner' ? 'Owner powers' : 'Moderator powers'; if (admin) owner('reports').catch(() => {}); }
+  // The owner or a moderator changed something about you: banned, unbanned, muted, made moderator...
+  addEventListener('sic-look', () => {
+    if (!me || !self?.known) return; const was = banned; clock = self.now - Date.now(); ({ banned, by } = self); reason = self.why; until = self.until || 0;
+    if (self.role !== role) { role = self.role; admin = !!role; badge(); shown.forEach((_, k) => judge(k)); }
+    if (banned && !was) out(); else if (was && !banned && on && tab === 'people') enter(room); else if (tab === 'people') ready();
+  });
   function ready() {
     clearTimeout(ticking); const ms = until - now(); if (ms > 0) ticking = setTimeout(ready, 1000);
-    const why = banned ? 'You can\'t use this chat anymore.' : !live ? 'Connecting…' : closed && !admin ? 'The chat is paused right now.' : ms > 0 ? `You went too fast, so you're muted. You can talk again in ${Math.floor(Math.ceil(ms / 1000) / 60)}:${String(Math.ceil(ms / 1000) % 60).padStart(2, '0')}` : '';
+    const why = banned ? `You're banned from this chat.${reason ? ` Reason: ${reason}` : ''}` : !live ? 'Connecting…' : closed && !admin ? 'The chat is paused right now.' : ms > 0 ? `${by ? 'You were muted by a moderator.' : 'You went too fast, so you\'re muted.'} You can talk again in ${left(Math.ceil(ms / 1000))}` : '';
     say(why); $('psend').disabled = !!why; $('ppause').textContent = closed ? 'Open chat' : 'Pause chat';
   }
 
@@ -57,7 +66,7 @@ export function initPeople(bots) {
     ready(); if (banned) return;
     const c = chan = rt.channel(`room:${to}`, { config: { private: true, presence: { key: me } } }), hear = (event, f) => c.on('broadcast', { event }, ({ payload }) => { if (c === chan) f(payload); });
     hear('msg', add); hear('del', ({ id }) => gone(id)); hear('flag', ({ id, f }) => { const s = shown.get(id); if (s) { s.m.f = f; judge(id); } if (admin) owner('reports'); });
-    hear('closed', p => { closed = p.closed; ready(); }); hear('ban', ({ u }) => { if (u === me) out(); });
+    hear('closed', p => { closed = p.closed; ready(); }); hear('you', ({ u }) => { if (u === me) look(); });
     c.on('presence', { event: 'sync' }, () => { if (c === chan) $('ponline').textContent = `${Object.keys(c.presenceState()).length} online`; });
     c.subscribe(async status => {
       if (c !== chan) return;
@@ -65,7 +74,7 @@ export function initPeople(bots) {
       c.track({});
       // Loaded after listening has started, and again after every reconnect, so nothing falls in between.
       try { const { list } = await call('history', { p_room: to }); if (c === chan) { const ids = new Set(list.map(m => m.id)), first = list[0]?.id; for (const id of [...shown.keys()]) if (!ids.has(id) && (list.length < 100 || id >= first) && id <= (list.at(-1)?.id ?? 0)) gone(id); list.forEach(add); } }
-      catch (e) { if (e.code === 'denied') out(); else say('Couldn\'t load the older messages.'); }
+      catch (e) { if (e.code === 'denied') { look(); out(); } else say('Couldn\'t load the older messages.'); }
     });
   }
   function out() { banned = true; leave(); log.replaceChildren(); shown.clear(); $('ponline').textContent = 'Not connected'; ready(); }
@@ -79,7 +88,7 @@ export function initPeople(bots) {
     if (!mine && (check(m.t, { safe: true }) || personal(m.t))) return;
     const end = log.scrollHeight - log.scrollTop - log.clientHeight < 80 || mine;
     const row = el('div', { className: 'msg' + (mine ? ' me' : '') }), time = el('time', { textContent: new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
-    row.style.setProperty('--c', color(m.u)); row.append(el('span', { className: 'who' }, mine ? 'You' : realName(m.n) ? m.n : 'Someone', time));
+    row.style.setProperty('--c', color(m.u)); row.append(el('span', { className: 'who' }, mine ? 'You' : realName(m.n) ? m.n : 'Someone', ...tag(m.r), time));
     const dots = el('button', { type: 'button', className: 'dots', textContent: '⋯' }), body = el('div', { className: 'b' }, ...linked(m.t));
     dots.setAttribute('aria-label', 'Options for this message'); dots.onclick = () => options(id); row.append(...(mine ? [dots, body] : [body, dots])); 
     const after = [...shown].find(([k]) => k > id)?.[1].row; after ? after.before(row) : log.append(row); // messages can arrive out of order
@@ -100,12 +109,12 @@ export function initPeople(bots) {
   function options(id) {
     const { m, row } = shown.get(id), open = row.querySelector('.acts'); if (open) return open.remove();
     const act = (label, f) => el('button', { type: 'button', className: 'btn', textContent: label, onclick: () => { box.remove(); Promise.resolve(f()).catch(() => say('That didn\'t work. Try again.')); } }), box = el('div', { className: 'acts' });
-    if (m.u !== me) box.append(act('Mute', () => { muted[m.u] = m.n; store.set('muted', muted); shown.forEach((_, k) => judge(k)); mutes(); }), act('Report', () => report(id, m)));
+    if (m.u !== me) box.append(act(admin ? 'Hide for me' : 'Mute', () => { muted[m.u] = m.n; store.set('muted', muted); shown.forEach((_, k) => judge(k)); mutes(); }), act('Report', () => report(id, m)));
     if (m.u === me || admin) box.append(act('Delete', () => call('delete', { p_id: id }).then(() => gone(id))));
-    if (admin && m.u !== me) box.append(act('Ban', () => ban(m.u, m.n)));
+    if (admin && m.u !== me && m.r !== 'owner') box.append(act('Mute for everyone', () => punish('mute', m)), act('Ban', () => punish('ban', m)), ...(role === 'owner' ? [act('Kick from website', () => punish('kick', m))] : []));
     row.append(box); box.scrollIntoView({ block: 'nearest' });
   }
-  const ban = async (u, n) => { if (!confirm(`Ban ${n}?`)) return; await owner('ban', u); note(`${n} is banned.`); };
+  const punish = async (what, { u, n }) => { try { if (await power(what, u, n)) note(`${n} is ${{ ban: 'banned', mute: 'muted', kick: 'kicked from the website' }[what]}.`); } catch (e) { note(failed(e)); } };
   async function report(id, m) {
     await call('report', { p_id: id });
     muted[m.u] = m.n; store.set('muted', muted); shown.forEach((_, k) => judge(k)); mutes(); note(`Thanks. ${realName(m.n) ? m.n : 'They'} got reported and muted for you.`);
@@ -121,20 +130,21 @@ export function initPeople(bots) {
     const to = room; return sending = sending.then(() => deliver(to, t)); // one after another, so they stay in order
   }
   async function deliver(to, t) {
-    try { const r = await call('send', { p_room: to, p_text: t }); if (r.until) { until = r.until; ready(); } }
+    try { const r = await call('send', { p_room: to, p_text: t }); if (r.until) { until = r.until; by = false; ready(); } }
     catch (e) {
-      if (e.code === 'fast') until = e.until; if (e.code === 'closed') closed = true; if (e.code === 'denied') return out();
+      if (e.code === 'fast') { until = e.until; by = e.by; } if (e.code === 'closed') closed = true; if (e.code === 'denied') { look(); return out(); }
       input.value ||= t; ready(); if (!$('psend').disabled) say(e.code === 'text' ? 'That can\'t be sent here.' : 'That didn\'t send. Check your internet and try again.');
     }
   }
 
   // ---- for the owner ----
   async function owner(p_do, p_arg = null) { reports = (await call('admin', { p_do, p_arg })).reports; $('preports').textContent = `Reports (${reports.length})`; }
+  $('ppowers').onclick = () => openPowers();
   $('preports').onclick = () => {
     if (!reports.length) return note('No reports.');
     for (const r of reports) {
       const act = (label, f) => el('button', { type: 'button', className: 'btn', textContent: label, onclick: () => Promise.resolve(f()).catch(() => say('That didn\'t work. Try again.')) }), done = async () => { await owner('dismiss', String(r.id)); row.remove(); };
-      const row = el('div', { className: 'msg flagged' }, el('span', { className: 'who', textContent: `${r.n} in ${r.room}` }), el('div', { className: 'b', textContent: r.t }), el('div', { className: 'acts' }, act('Delete message', async () => { await call('delete', { p_id: r.id }).catch(e => { if (e.code !== 'denied') throw e; }); gone(r.id); await done(); }), act('Ban', () => ban(r.u, r.n)), act('Dismiss', done)));
+      const row = el('div', { className: 'msg flagged' }, el('span', { className: 'who', textContent: `${r.n} in ${r.room}` }), el('div', { className: 'b', textContent: r.t }), el('div', { className: 'acts' }, act('Delete message', async () => { await call('delete', { p_id: r.id }).catch(e => { if (e.code !== 'denied') throw e; }); gone(r.id); await done(); }), act('Ban', () => punish('ban', r)), act('Dismiss', done)));
       log.append(row);
     }
     log.scrollTop = log.scrollHeight;

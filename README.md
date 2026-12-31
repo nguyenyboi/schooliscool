@@ -35,6 +35,7 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/people.js` | Random bot names, personalities, and what they say when they join or leave |
 | `js/global.js`, `js/chat-server.js`, `supabase/schema.sql` | Chat with real people, the Supabase project it uses, and what everyone is allowed to do |
 | `js/account.js`, `supabase/accounts.sql` | Signing in, and keeping the save in the account |
+| `js/gate.js`, `js/powers.js`, `supabase/owner.sql` | Kicking people off the site, and the panel for the owner and moderators |
 | `js/ai.js` | Loads and runs the AI |
 | `js/prefs.js`, `js/settings.js` | Saved settings, and the Settings tab |
 | `model/` | SmolLM2-360M-Instruct (Q4_K_M GGUF), split into 45 MB parts for GitHub |
@@ -47,13 +48,15 @@ SmolLM2: Apache 2.0. wllama: MIT. Figtree and Cabin Sketch: OFL. Game icons: Twe
 
 ## Chat with real people
 
-It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql` and then `supabase/accounts.sql` in its SQL editor and change those two. Never add a secret or `service_role` key.
+It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql`, `supabase/accounts.sql` and `supabase/owner.sql`, in that order, in its SQL editor and change those two. Never add a secret or `service_role` key.
 
-To make someone a moderator, run this in the SQL editor with their chat name, then reload the page. They get Reports, Pause chat, Delete and Ban.
+The owner has a panel (Owner powers, in Chat and in Settings) to ban, mute, kick people off the whole site, bring them back, pick moderators and see the history. To set the owner, run this in the SQL editor with their chat name:
 
 ```sql
-update chat.users set admin = true where name = 'SleepyWaffle482';
+update chat.users set admin = true, owner = true where name = 'SleepyWaffle482';
 ```
+
+Kicking works on people who joined the chat or have an account, and like a ban it is tied to that browser or account. The site itself is plain files, so someone who clears their data can open it again as a new person.
 
 Six messages in 5 seconds is a timeout: 1 minute, then 5, 10, 15 and so on, starting over a day after the last one (`chat_send` in the schema). Messages are deleted after a day, every hour. A ban is tied to that browser, so someone who clears its data can come back; Pause chat stops everyone. Supabase pauses free projects that nobody uses for about a week; press Restore in its dashboard.
 

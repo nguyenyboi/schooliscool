@@ -3,11 +3,13 @@
 import { $, el, store } from './util.js';
 import { ROLES, newcomer } from './people.js';
 import config, { rpc } from './chat-server.js';
+import { mine } from './gate.js';
+import { openPowers, tag } from './powers.js';
 
-const MINE = ['sic_account', 'sic_chatkey', 'sic_peopleok', 'sic_chatside']; // about this device, so not part of the save
+const MINE = ['sic_account', 'sic_chatkey', 'sic_peopleok', 'sic_chatside', 'sic_out']; // about this device, so not part of the save
 const WHY = {
   user: 'Usernames are 3 to 16 letters, numbers or _.', pass: 'Pick a longer or less common password. It needs at least 8 characters.', taken: 'That username is taken.', wrong: 'Wrong username or password.',
-  locked: 'Too many wrong tries. Wait 5 minutes.', busy: 'Too many tries from here. Wait a while.', denied: 'You\'ve been signed out. Sign in again.', data: 'Your save is too big for an account.',
+  locked: 'Too many wrong tries. Wait 5 minutes.', busy: 'Too many tries from here. Wait a while.', kicked: 'That account was kicked from this website.', denied: 'You\'ve been signed out. Sign in again.', data: 'Your save is too big for an account.',
 };
 const why = e => WHY[e.code] || 'Couldn\'t reach the server. Check your internet, or your school may block it.';
 
@@ -99,7 +101,7 @@ export function initAccount(root) {
       if (!confirm(all ? 'Sign out on every device? This device\'s copy of your save is removed. It stays in your account.' : 'Sign out? This device\'s copy of your save is removed. It stays in your account.')) return say('');
       await push(); await rpc('account_out', { p_token: token(), p_all: all }); wipe();
     }, 'Saving and signing out…');
-    body.replaceChildren(el('p', {}, 'Signed in as ', el('b', { textContent: account.user })), el('p', { id: 'saved', className: 'muted', textContent: 'Your save is kept in your account.' }),
+    body.replaceChildren(el('p', {}, 'Signed in as ', el('b', { textContent: account.user }), ...tag(mine?.role)), ...(mine?.role ? [button(mine.role === 'owner' ? 'Owner powers' : 'Moderator powers', () => openPowers())] : []), el('p', { id: 'saved', className: 'muted', textContent: 'Your save is kept in your account.' }),
       el('div', { className: 'row' }, button('Sign out', () => leave(false), true), button('Sign out everywhere', () => leave(true)), button('Change password', change), button('Delete account', remove)), el('p', { className: 'muted', textContent: 'On a shared computer, sign out when you\'re done.' }));
   }
   function wipe() { stopped = true; put({}); prefs.reset(); localStorage.removeItem('sic_account'); localStorage.removeItem('sic_chatkey'); restart(); }
@@ -113,4 +115,5 @@ export function initAccount(root) {
     small('Delete my account', [el('p', { textContent: 'This deletes your account, its save, and your chat messages for good.' }), r1], async () => { try { await rpc('account_delete', { p_token: token(), p_pass: pass.value }); } catch (e) { if (e.code === 'wrong') return say('Wrong password.'); throw e; } wipe(); }, 'Deleting…');
   }
   draw();
+  let role = mine?.role; addEventListener('sic-look', () => { if (mine?.role === role) return; role = mine?.role; if (account && $('saved')) draw(); });
 }
