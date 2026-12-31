@@ -9,7 +9,8 @@ import { look, mine as self, back } from './gate.js';
 import { openPowers, power, tag, why as failed } from './powers.js';
 import { effect } from './notice.js';
 import { openWorld } from './world.js';
-import { pickName, pickTag, nameWhy } from './names.js';
+import { pickName, nameWhy } from './names.js';
+import { editLook, card, colorOf, picOf } from './looks.js';
 import { avatar, clock as when, group, reactions, reactRow, quote, flash, emojiButton, answering, jumper } from './bubble.js';
 import './music.js';
 
@@ -17,8 +18,6 @@ const DAY = 86400000, HIDE_AT = 3; // reports from this many people hide a messa
 // No waiting between messages, but 6 within 5 seconds is a timeout: 1 minute, then 5, 10, 15... The server counts.
 const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"]+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|gg|io|me|tv|ly|xyz|link|app|dev|edu|gov|co|fun)\b(?:\/[^\s<>"]*)?/gi;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CODE = /^[A-HJ-NP-Z2-9]{8}$/;
-const COLORS = ['#ffd95a', '#86ccff', '#ff9ab3', '#ffb27a', '#93eaae', '#cdb4ff', '#7fe5e0', '#f7a8ff', '#d3e86b', '#a9c1ff'];
-const color = uid => COLORS[[...uid].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length];
 
 // Things that could lead a stranger to you, or you to them. Returns why, or ''.
 export function personal(t) {
@@ -33,9 +32,10 @@ export function personal(t) {
 export function initPeople(bots) {
   if (!config) return bots; // not set up: only the bots
   const log = $('plog'), state = $('pstate'), input = $('pin');
-  let on = false, tab = store.get('chatside', 'bots'), rt = null, chan = null, starting = null, me = null, secret = '', name = '', admin = false, role = null, label = null, by = false, slowed = false, reason = '', banned = false, closed = false, live = false, reports = [], room = back.room || 'global', until = 0, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0, wanted = '';
+  let on = false, tab = store.get('chatside', 'bots'), rt = null, chan = null, starting = null, me = null, secret = '', name = '', admin = false, role = null, label = null, mylook = null, by = false, slowed = false, reason = '', banned = false, closed = false, live = false, reports = [], room = back.room || 'global', until = 0, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0, wanted = '';
   const muted = store.get('muted', {}), shown = new Map(); // message id -> { m, row }
-  const names = new Map(), jump = jumper(log), answer = answering($('pform'), input); emojiButton($('pform'), input); // names: everyone seen so far, { n, r, g }
+  const names = new Map(), jump = jumper(log), answer = answering($('pform'), input); emojiButton($('pform'), input); // names: everyone seen so far, { n, r, g, s }
+  const color = u => colorOf(u, names.get(u)?.s), face = (u, n) => avatar(n, color(u), picOf(names.get(u)?.s));
   let typing = 0, asked = 0, tidying = 0; const regroup = () => { cancelAnimationFrame(tidying); tidying = requestAnimationFrame(() => { group(log); jump.draw(); }); };
   const left = s => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)) + `:${String(s % 60).padStart(2, '0')}`;
   const say = t => state.textContent = t, now = () => Date.now() + clock;
@@ -52,11 +52,11 @@ export function initPeople(bots) {
     const { RealtimeClient } = await import('../vendor/supabase-realtime.js');
     rt = new RealtimeClient(config.url.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: config.key } });
   })().catch(e => { starting = null; throw e; });
-  function badge() { $('pme').replaceChildren('You are ', el('b', { textContent: name }), ...tag(role, label), el('button', { type: 'button', className: 'btn', textContent: 'Change name', onclick: () => pickName(name) }), el('button', { type: 'button', className: 'btn', textContent: label ? 'Change tag' : 'Add a tag', onclick: () => pickTag(label) })); $('pme').style.setProperty('--c', color(me)); $('padmin').hidden = !admin; $('ppowers').textContent = role === 'owner' ? 'Owner powers' : 'Moderator powers'; if (admin) owner('reports').catch(() => {}); }
+  function badge() { $('pme').replaceChildren('You are ', el('b', { textContent: name }), ...tag(role, label, mylook), el('button', { type: 'button', className: 'btn', textContent: 'Change name', onclick: () => pickName(name) }), el('button', { type: 'button', className: 'btn', textContent: 'Edit profile', onclick: () => editLook(me) })); $('pme').style.setProperty('--c', color(me)); $('padmin').hidden = !admin; $('ppowers').textContent = role === 'owner' ? 'Owner powers' : 'Moderator powers'; if (admin) owner('reports').catch(() => {}); }
   // The owner or a moderator changed something about you: banned, unbanned, muted, made moderator...
   addEventListener('sic-look', () => {
     if (!me || !self?.known) return; const was = banned; clock = self.now - Date.now(); ({ banned, by } = self); reason = self.why; if (self.until) { until = self.until; slowed = false; } else if (!slowed) until = 0;
-    if (self.name !== name || self.tag !== label) { ({ name, tag: label } = self); names.set(me, { n: name, r: self.role, g: label }); here(); badge(); world?.rename(me); } pin();
+    if (self.name !== name || self.tag !== label || JSON.stringify(self.look) !== JSON.stringify(mylook)) { ({ name, tag: label, look: mylook } = self); names.set(me, { n: name, r: self.role, g: label, s: mylook }); here(); badge(); dress(me); world?.rename(me); } pin();
     if (self.role !== role) { role = self.role; admin = !!role; badge(); shown.forEach((_, k) => judge(k)); }
     if (banned && !was) out(); else if (was && !banned && on && tab === 'people') enter(room); else if (tab === 'people') ready();
   });
@@ -70,18 +70,16 @@ export function initPeople(bots) {
   // ---- rooms ----
   function leave() { if (chan) rt.removeChannel(chan); chan = null; live = false; typed.was = false; clearTimeout(typing); $('ptyping').textContent = ''; $('pwho').replaceChildren(); }
   function enter(to) {
-    const again = to === room && log.children.length; leave(); if (to !== room) answer.set(null); room = to; names.set(me, { n: name, r: role, g: label }); const priv = to !== 'global';
+    const again = to === room && log.children.length; leave(); if (to !== room) answer.set(null); room = to; names.set(me, { n: name, r: role, g: label, s: mylook }); const priv = to !== 'global';
     $('roomname').textContent = priv ? `Room ${to}` : 'Global'; $('pglobal').hidden = $('pcopy').hidden = !priv; $('pmake').hidden = priv;
     if (!again) { log.replaceChildren(); shown.clear(); note(priv ? 'Private room. Only people with the code can get in.' : 'You joined the global chat. Say hi!'); }
     pin(); ready(); if (banned) return;
     const c = chan = rt.channel(`room:${to}`, { config: { private: true, presence: { key: me } } }), hear = (event, f) => c.on('broadcast', { event }, ({ payload }) => { if (c === chan) f(payload); });
     hear('msg', add); hear('del', ({ id }) => gone(id)); hear('flag', ({ id, f }) => { const s = shown.get(id); if (s) { s.m.f = f; judge(id); } if (admin) owner('reports'); });
     hear('closed', p => { closed = p.closed; ready(); }); hear('you', ({ u }) => { if (u === me) look(); });
-    hear('site', () => setTimeout(look, Math.random() * 1500)); hear('fx', ({ k, t }) => effect(k, t)); hear('world', e => world?.act(e)); hear('name', ({ u, n }) => { if (!realName(n)) return; if (u === me) look(); if (names.has(u)) { names.get(u).n = n; here(); } shown.forEach(({ m, row }) => { if (m.u === u) { m.n = n; if (u !== me) { row.querySelector('.who').firstChild.data = n; row.querySelector('.av')?.replaceWith(avatar(n, color(u))); } } }); world?.rename(u); });
-    hear('tag', ({ u, g }) => { // someone's tag changed: on their old messages, in the list and in the 2D world
-      if (typeof u !== 'string' || g !== null && typeof g !== 'string') return; if (u === me) look(); if (names.has(u)) { names.get(u).g = g; here(); }
-      shown.forEach(({ m, row }) => { if (m.u !== u) return; m.g = g; row.querySelectorAll('.who .tag').forEach(t => t.remove()); row.querySelector('.who').firstChild.after(...tag(m.r, g)); }); world?.rename(u);
-    });
+    hear('site', () => setTimeout(look, Math.random() * 1500)); hear('fx', ({ k, t }) => effect(k, t)); hear('world', e => world?.act(e)); hear('name', ({ u, n }) => { if (!realName(n)) return; if (u === me) look(); if (names.has(u)) { names.get(u).n = n; here(); } shown.forEach(({ m, row }) => { if (m.u === u) { m.n = n; if (u !== me) { row.querySelector('.who').firstChild.data = n; row.querySelector('.av')?.replaceWith(face(u, n)); } } }); world?.rename(u); });
+    const changed = (u, what) => { if (typeof u !== 'string') return; if (u === me) look(); if (names.has(u)) Object.assign(names.get(u), what); here(); dress(u); world?.rename(u); };
+    hear('tag', ({ u, g }) => { if (g === null || typeof g === 'string') changed(u, { g }); }); hear('look', ({ u, s }) => { if (typeof s === 'object') changed(u, { s }); });
     hear('wipe', () => { log.replaceChildren(); shown.clear(); note('The owner cleared the chat.'); }); // a little spread out, so everyone doesn't ask at once
     hear('react', ({ id, u, e, on }) => { const s = shown.get(id); if (s) reacted(s, u, e, on); });
     c.on('presence', { event: 'sync' }, () => { if (c === chan) here(); });
@@ -96,11 +94,24 @@ export function initPeople(bots) {
   }
   function out() { banned = true; world?.close(); leave(); log.replaceChildren(); shown.clear(); $('ponline').textContent = 'Not connected'; ready(); }
   const gone = id => { shown.get(id)?.row.remove(); shown.delete(id); regroup(); };
+  // Someone changed their tag, color or picture: their messages that are already here follow.
+  function dress(u) {
+    const w = names.get(u); if (!w) return;
+    shown.forEach(({ m, row }) => { if (m.u !== u) return; row.style.setProperty('--c', color(u)); row.querySelector('.av')?.replaceWith(face(u, realName(m.n) ? m.n : 'Someone')); row.querySelectorAll('.who .tag').forEach(t => t.remove()); row.querySelector('.who').firstChild.after(...tag(m.r, w.g, w.s)); });
+  }
+  // The card you see when you click someone. What's known already shows if the server can't be asked.
+  async function profile(u, m) {
+    let w = { u, ...names.get(u) }; try { w = (await call('who', { p_ids: [u] })).list[0] || w; } catch {} const n = realName(w.n) ? w.n : 'Someone', p = { u, n };
+    if (u === me) return card(w, [['Edit profile', () => editLook(me)], ['Change name', () => pickName(name)]]);
+    card(w, [['Mention', () => mention(n)], [muted[u] ? 'Unmute' : admin ? 'Hide for me' : 'Mute', () => { if (muted[u]) delete muted[u]; else muted[u] = n; store.set('muted', muted); shown.forEach((_, k) => judge(k)); mutes(); }], ...(m ? [['Report', () => report(m.id, m).catch(() => say('That didn\'t work. Try again.'))]] : []),
+      ...(admin && w.r !== 'owner' ? [['Warn', () => punish('warn', p)], ['Mute for everyone', () => punish('mute', p)], ['Ban', () => punish('ban', p)], ...(role === 'owner' ? [['Kick from website', () => punish('kick', p)]] : [])] : [])]);
+  }
+  log.addEventListener('click', e => { const row = e.target.closest('.av, .who')?.closest('.msg'); if (row) profile(row.dataset.by, [...shown.values()].find(s => s.row === row)?.m); });
   // Who's in the room and who's typing. Names of people who haven't said anything are asked for, a few at a time.
   function here() {
     if (!chan) return; const st = chan.presenceState(), ids = Object.keys(st), known = ids.filter(u => names.has(u) && realName(names.get(u).n)), more = ids.filter(u => !names.has(u) && u !== me);
     $('ponline').textContent = `${ids.length} online`; known.sort((a, b) => (b === me) - (a === me) || !!names.get(b).r - !!names.get(a).r || names.get(a).n.localeCompare(names.get(b).n));
-    $('pwho').replaceChildren(...known.slice(0, 40).map(u => { const { n, r, g } = names.get(u), b = el('button', { type: 'button', title: u === me ? 'You' : `Mention ${n}`, onclick: () => { if (u !== me) mention(n); } }, avatar(n, color(u)), el('span', { textContent: u === me ? `${n} (you)` : n }), ...tag(r, g)), li = el('li', {}, b); li.style.setProperty('--c', color(u)); return li; }), ...(known.length > 40 ? [el('li', { className: 'muted', textContent: `and ${known.length - 40} more` })] : []));
+    $('pwho').replaceChildren(...known.slice(0, 40).map(u => { const { n, r, g, s } = names.get(u), b = el('button', { type: 'button', title: u === me ? 'Your profile' : `${n}'s profile`, onclick: () => profile(u) }, face(u, n), el('span', { textContent: u === me ? `${n} (you)` : n }), ...tag(r, g, s)), li = el('li', {}, b); li.style.setProperty('--c', color(u)); return li; }), ...(known.length > 40 ? [el('li', { className: 'muted', textContent: `and ${known.length - 40} more` })] : []));
     const now3 = known.filter(u => u !== me && !muted[u] && st[u].some(p => p.t)).map(u => names.get(u).n); $('ptyping').textContent = !now3.length ? '' : now3.length === 1 ? `${now3[0]} is typing…` : now3.length === 2 ? `${now3[0]} and ${now3[1]} are typing…` : 'Several people are typing…';
     if (more.length && !asked) asked = setTimeout(async () => { try { for (const w of (await call('who', { p_ids: more.slice(0, 200) })).list) names.set(w.u, w); } catch {} asked = 0; for (const u of more.slice(0, 200)) if (!names.has(u)) names.set(u, { n: '' }); here(); }, 600);
   }
@@ -128,7 +139,7 @@ export function initPeople(bots) {
       store.set('peopleok', true); $('powers')?.close(); if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
       if (!on) $('t-chat').click(); side('people'); await join(); if (room !== 'global') enter('global');
       if (!rt || banned || !self?.world) return;
-      world = openWorld({ rt, me, color, now, who: async p_ids => (await call('who', { p_ids })).list, powers: admin ? () => openPowers() : null, onleave: byMe => { world = null; if (byMe) away = self?.world?.id || 0; $('pworld').hidden = !self?.world || banned; } });
+      world = openWorld({ rt, me, color, now, who: async p_ids => { const { list } = await call('who', { p_ids }); list.forEach(w => names.set(w.u, w)); return list; }, powers: admin ? () => openPowers() : null, onleave: byMe => { world = null; if (byMe) away = self?.world?.id || 0; $('pworld').hidden = !self?.world || banned; } });
       world.update(self.world);
     } finally { asking = false; }
   }
@@ -145,11 +156,11 @@ export function initPeople(bots) {
   function add(m) {
     const id = m.id, mine = m.u === me; if (shown.has(id) || typeof m.t !== 'string' || m.at < now() - DAY) return;
     // Someone could skip the checks on their side, so everything is checked again on yours. Swearing and links are allowed; slurs, sexual and dangerous things aren't.
-    if (!mine && (check(m.t, { safe: true }) || personal(m.t))) return; if (realName(m.n)) names.set(m.u, { n: m.n, r: m.r, g: m.g });
+    if (!mine && (check(m.t, { safe: true }) || personal(m.t))) return; if (realName(m.n)) names.set(m.u, { n: m.n, r: m.r, g: m.g, s: m.s });
     const end = log.scrollHeight - log.scrollTop - log.clientHeight < 80 || mine;
     const row = el('div', { className: 'msg' + (mine ? ' me' : ' has') + (!mine && m.t.toLowerCase().includes(`@${name.toLowerCase()}`) ? ' hey' : '') }), time = when(m.at), shownName = realName(m.n) ? m.n : 'Someone', q = m.q;
     row.dataset.by = m.u; row.dataset.at = m.at;
-    row.style.setProperty('--c', color(m.u)); row.append(...(mine ? [] : [avatar(shownName, color(m.u))]), el('span', { className: 'who' }, mine ? 'You' : shownName, ...tag(m.r, m.g), time));
+    row.style.setProperty('--c', color(m.u)); row.append(...(mine ? [] : [face(m.u, shownName)]), el('span', { className: 'who' }, mine ? 'You' : shownName, ...tag(m.r, m.g, m.s), time));
     if (q && typeof q.t === 'string' && !muted[q.u] && !(q.u !== me && (check(q.t, { safe: true }) || personal(q.t)))) row.append(quote(q.u === me ? 'You' : realName(q.n) ? q.n : 'Someone', q.t, () => { const s = shown.get(q.id); s ? flash(s.row) : say('That message is gone.'); }));
     const dots = el('button', { type: 'button', className: 'dots', textContent: '⋯' }), body = el('div', { className: 'b' }, ...linked(m.t));
     dots.setAttribute('aria-label', 'Options for this message'); dots.onclick = () => options(id); row.append(...(mine ? [dots, body] : [body, dots])); 
@@ -172,7 +183,7 @@ export function initPeople(bots) {
   function judge(id) { const { m, row } = shown.get(id), n = m.f || 0; row.hidden = m.u !== me && (!!muted[m.u] || !admin && n >= HIDE_AT); row.style.display = row.hidden ? 'none' : ''; row.classList.toggle('flagged', admin && n > 0); regroup(); }
   function options(id) {
     const { m, row } = shown.get(id), open = row.querySelector('.acts'); if (open) return open.remove();
-    const act = (label, f) => el('button', { type: 'button', className: 'btn', textContent: label, onclick: () => { box.remove(); Promise.resolve(f()).catch(() => say('That didn\'t work. Try again.')); } }), box = el('div', { className: 'acts' }); box.append(reactRow(e => { box.remove(); react(id, e); }), act('Reply', () => answer.set({ id, name: m.u === me ? 'yourself' : realName(m.n) ? m.n : 'Someone', text: m.t })));
+    const act = (label, f) => el('button', { type: 'button', className: 'btn', textContent: label, onclick: () => { box.remove(); Promise.resolve(f()).catch(() => say('That didn\'t work. Try again.')); } }), box = el('div', { className: 'acts' }); box.append(reactRow(e => { box.remove(); react(id, e); }), act('Profile', () => profile(m.u, m)), act('Reply', () => answer.set({ id, name: m.u === me ? 'yourself' : realName(m.n) ? m.n : 'Someone', text: m.t })));
     if (m.u !== me) box.append(act(admin ? 'Hide for me' : 'Mute', () => { muted[m.u] = m.n; store.set('muted', muted); shown.forEach((_, k) => judge(k)); mutes(); }), act('Report', () => report(id, m)));
     if (m.u === me || admin) box.append(act('Delete', () => call('delete', { p_id: id }).then(() => gone(id))));
     if (admin && m.u !== me && m.r !== 'owner') box.append(act('Warn', () => punish('warn', m)), act('Mute for everyone', () => punish('mute', m)), act('Ban', () => punish('ban', m)), ...(role === 'owner' ? [act('Kick from website', () => punish('kick', m))] : []));

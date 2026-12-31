@@ -6,7 +6,7 @@ import { mine, look } from './gate.js';
 import { ROLES, newcomer } from './people.js';
 import { emojis } from './notice.js';
 
-export const tag = (role, own) => [...(role ? [el('span', { className: `tag ${role}`, textContent: role === 'owner' ? 'OWNER' : 'MOD' })] : []), ...(own ? [el('span', { className: 'tag own', textContent: own })] : [])];
+export const tag = (role, own, s) => [...(role ? [el('span', { className: `tag ${role}`, textContent: role === 'owner' ? 'OWNER' : 'MOD' })] : []), ...(own ? [el('span', { className: `tag own${s?.k && /^[a-z]+$/.test(s.k) ? ` t-${s.k}` : ''}`, textContent: own })] : [])];
 const TIMES = { 5: '5 minutes', 15: '15 minutes', 60: '1 hour', 360: '6 hours', 1440: '1 day', 10080: '1 week', 43200: '30 days' };
 const DID = { ban: 'banned', unban: 'unbanned', kick: 'kicked from the website', back: 'brought back', mute: 'muted', unmute: 'unmuted', mod: 'made a moderator', unmod: 'no longer a moderator', clear: 'messages deleted', pause: 'Chat paused', open: 'Chat opened', warn: 'warned', tag: 'got a new tag', rename: 'got a new name', notice: 'Announcement changed', pin: 'Pinned message changed', slow: 'Slow mode changed', word: 'Word blocked', unword: 'Word unblocked', wipe: 'Global chat cleared', shout: 'Shouted', tp: 'Everyone teleported', untp: '2D world closed', mode: '2D world changed', song: 'Song played', fresh: 'Everyone refreshed', name: 'changed their name' };
 const call = (fn, args) => rpc(`chat_${fn}`, { p_secret: store.get('chatkey', ''), ...args });

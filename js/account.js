@@ -5,7 +5,8 @@ import { ROLES, newcomer } from './people.js';
 import config, { rpc } from './chat-server.js';
 import { mine, refresh } from './gate.js';
 import { openPowers, tag } from './powers.js';
-import { pickName, pickTag } from './names.js';
+import { pickName } from './names.js';
+import { editLook } from './looks.js';
 
 const MINE = ['sic_account', 'sic_chatkey', 'sic_peopleok', 'sic_chatside', 'sic_out', 'sic_noticeseen', 'sic_musicoff', 'sic_volume', 'sic_powerspot', 'sic_ospics', 'sic_osdesk']; // about this device, so not part of the save
 const WHY = {
@@ -107,7 +108,7 @@ export function initAccount(root) {
       await push(); await rpc('account_out', { p_token: token(), p_all: all }); wipe();
     }, 'Saving and signing out…');
     body.replaceChildren(el('p', {}, 'Signed in as ', el('b', { textContent: account.user }), ...tag(mine?.role)), ...(mine?.role ? [button(mine.role === 'owner' ? 'Owner powers' : 'Moderator powers', () => openPowers())] : []), el('p', { id: 'saved', className: 'muted', textContent: 'Your save is kept in your account.' }),
-      el('div', { className: 'row' }, button('Sign out', () => leave(false), true), button('Sign out everywhere', () => leave(true)), button('Change chat name', () => pickName(mine?.name)), button('Change tag', () => pickTag(mine?.tag)), button('Change password', change), button('Delete account', remove)), el('p', { className: 'muted', textContent: 'On a shared computer, sign out when you\'re done.' }));
+      el('div', { className: 'row' }, button('Sign out', () => leave(false), true), button('Sign out everywhere', () => leave(true)), button('Change chat name', () => pickName(mine?.name)), button('Edit chat profile', () => editLook()), button('Change password', change), button('Delete account', remove)), el('p', { className: 'muted', textContent: 'On a shared computer, sign out when you\'re done.' }));
   }
   function wipe() { stopped = true; put({}); prefs.reset(); localStorage.removeItem('sic_account'); localStorage.removeItem('sic_chatkey'); restart(); }
   const small = (go, fields, f, doing) => { const form = el('form', {}, el('input', { type: 'text', name: 'username', autocomplete: 'username', value: account.user, hidden: true }), ...fields, el('div', { className: 'row' }, el('button', { className: 'btn main', textContent: go }), button('Cancel', () => { say(''); draw(); }))); form.onsubmit = e => { e.preventDefault(); run(f, doing); }; say(''); body.replaceChildren(form); form.querySelector('input:not([hidden])').focus(); };

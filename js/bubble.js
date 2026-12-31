@@ -4,9 +4,9 @@ import { el } from './util.js';
 export const REACTS = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
 const EMOJI = '😀 😂 🤣 😅 😊 😍 😎 🤔 🙄 😭 😡 🥶 🤯 😴 🤡 💀 👻 👽 🤖 👍 👎 👏 🙏 💪 👀 🧠 ❤️ 💔 🔥 ✨ ⭐ 🎉 🏆 🎮 🎧 ⚽ 🏀 🍕 🍔 🍟 🍪 🌮 🥤 🐶 🐱 🐸 🐢 🦆 🌈 ⚡ ❄️ 🚀 🚗 📚 ✏️ 🎒 🏫 ⏰ 💯 ✅ ❌ ❓ ❗ 👋'.split(' ');
 
-// The first letter or number of the name in a circle. Names made of symbols use their first symbol.
-export function avatar(name, color) {
-  const a = el('span', { className: 'av', textContent: (name.match(/[\p{L}\p{N}]/u)?.[0] || [...name][0] || '?').toUpperCase() });
+// The picture they picked, or the first letter or number of the name, in a circle. Names made of symbols use their first symbol.
+export function avatar(name, color, pic = '') {
+  const a = el('span', { className: 'av' + (pic ? ' pic' : ''), textContent: pic || (name.match(/[\p{L}\p{N}]/u)?.[0] || [...name][0] || '?').toUpperCase() });
   a.setAttribute('aria-hidden', 'true'); if (color) a.style.setProperty('--c', color); return a;
 }
 export const clock = at => el('time', { textContent: new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });

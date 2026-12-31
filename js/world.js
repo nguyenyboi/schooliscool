@@ -3,6 +3,7 @@
 // The free server passes on about 100 messages a second in total, and each one counts once per player, so with more players the batches get longer.
 import { $, el } from './util.js';
 import { realName } from './people.js';
+import { KINDS, kindOf, picOf } from './looks.js';
 
 const W = 3200, H = 1000, FLOOR = 880, TICK = 1 / 60, NOTE = 100;
 const PLATFORMS = [[180, 740, 220], [470, 620, 180], [740, 500, 160], [430, 390, 180], [980, 700, 260], [1330, 580, 160], [1120, 420, 200], [1560, 460, 240], [1500, 720, 160], [1880, 640, 200], [2160, 520, 180], [1930, 370, 160], [2230, 270, 220], [2430, 700, 240], [2740, 570, 180], [2560, 420, 160], [2880, 400, 200], [760, 250, 200], [1400, 260, 160]]; // x, y, width
@@ -67,7 +68,7 @@ export function openWorld(o) {
     for (const u of players.keys()) if (u !== o.me && !online.has(u)) players.delete(u); if (fresh) hello(1000 + online.size * 100); count();
   });
   chan.subscribe(s => { if (!open) return; live = s === 'SUBSCRIBED'; if (live) { chan.track({}); hello(100); names(); } count(); });
-  const names = () => { clearTimeout(asked); asked = setTimeout(async () => { const ids = [...unknown]; if (!ids.length || !open) return; unknown.clear(); try { for (const w of await o.who(ids)) { const p = players.get(w.u); if (p) { p.n = realName(w.n) ? w.n : 'Someone'; p.role = w.r; p.tag = w.g; } } } catch { ids.forEach(u => unknown.add(u)); if (open) setTimeout(names, 5000); } }, 300); };
+  const names = () => { clearTimeout(asked); asked = setTimeout(async () => { const ids = [...unknown]; if (!ids.length || !open) return; unknown.clear(); try { for (const w of await o.who(ids)) { const p = players.get(w.u); if (p) { p.n = realName(w.n) ? w.n : 'Someone'; p.role = w.r; p.tag = w.g; p.look = w.s; } } } catch { ids.forEach(u => unknown.add(u)); if (open) setTimeout(names, 5000); } }, 300); };
   function replay(p, dt) {
     if (!p.q.length) { p.t = 0; return; } const speed = Math.max(1, p.q.length * NOTE / 1000 / (gap() / 1000 + .4)); p.t = (p.t || 0) + dt * speed * 1000; // catches up if it falls behind
     while (p.q.length && p.t >= NOTE) { [p.x, p.y] = p.q.shift(); p.t -= NOTE; p.from = null; }
@@ -93,9 +94,9 @@ export function openWorld(o) {
       const bob = Math.sin(now / 260 + p.x / 30) * 1.2; x.fillStyle = o.color(p.u); pill(p.x - s / 2, p.y - s + bob, s, s - bob, s * .32); x.fill(); if (p === me) { x.lineWidth = 2.5; x.strokeStyle = '#fff'; x.stroke(); }
       x.fillStyle = '#10211c'; for (const e of [-.13, .17]) { x.beginPath(); x.ellipse(p.x + (e * s + .1 * s) * (p.face || 1) - (p.face > 0 ? .02 * s : -.02 * s), p.y - s * .6 + bob, s * .065, s * .11, 0, 0, 7); x.fill(); }
     }
-    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#10211c'; x.font = `${Math.round(s * .4)}px ${font}`; for (const p of all) { const pic = picOf(p.look); if (pic) x.fillText(pic, p.x, p.y - s * .22); }
     for (const p of all) { // names and bubbles over everything
-      let y = p.y - s - 16; x.font = `700 14px ${font}`; const t = [p.role === 'owner' ? ['OWNER', '#ffd95a'] : p.role === 'mod' ? ['MOD', '#9fd0ff'] : null, p.tag ? [p.tag, '#d9b8ff'] : null].filter(Boolean), nw = x.measureText(p.n).width; x.fillStyle = '#0009'; pill(p.x - nw / 2 - 7, y - 11, nw + 14, 21, 8); x.fill(); x.fillStyle = '#fff'; x.fillText(p.n, p.x, y);
+      let y = p.y - s - 16; x.font = `700 14px ${font}`; const t = [p.role === 'owner' ? ['OWNER', '#ffd95a'] : p.role === 'mod' ? ['MOD', '#9fd0ff'] : null, p.tag ? [p.tag, KINDS[kindOf(p.look)][1]] : null].filter(Boolean), nw = x.measureText(p.n).width; x.fillStyle = '#0009'; pill(p.x - nw / 2 - 7, y - 11, nw + 14, 21, 8); x.fill(); x.fillStyle = '#fff'; x.fillText(p.n, p.x, y);
       if (t.length) { y -= 21; x.font = `800 11px ${font}`; const ws = t.map(([k]) => x.measureText(k).width + 14); let q = p.x - (ws.reduce((a, b) => a + b) + 4 * (t.length - 1)) / 2; t.forEach(([k, col], i) => { x.fillStyle = col; pill(q, y - 8, ws[i], 16, 8); x.fill(); x.fillStyle = '#10211c'; x.fillText(k, q + ws[i] / 2, y + .5); q += ws[i] + 4; }); }
       if (p.say && now < p.say.end) { x.font = `600 15px ${font}`; const bw = Math.max(...p.say.lines.map(l => x.measureText(l).width)) + 22, bh = p.say.lines.length * 19 + 14, by = y - 18 - bh; x.fillStyle = '#fff'; pill(p.x - bw / 2, by, bw, bh, 12); x.fill(); x.beginPath(); x.moveTo(p.x - 6, by + bh - 1); x.lineTo(p.x + 6, by + bh - 1); x.lineTo(p.x, by + bh + 7); x.fill(); x.fillStyle = '#10211c'; p.say.lines.forEach((l, i) => x.fillText(l, p.x, by + 17 + i * 19)); }
     }
