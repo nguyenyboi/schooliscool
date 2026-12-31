@@ -23,8 +23,11 @@ export function openWorld(o) {
   const tools = el('div', { className: 'wtools' }, faces, el('div', {}, tool('😀', 'Emotes (1 to 6)', () => faces.hidden = !faces.hidden), tool('↺', 'Back to the checkpoint (R)', () => again()), tool('⌂', 'Back to the plaza (H)', () => home())));
   const box = el('div', { id: 'world', tabIndex: -1 }, c, top, tools, pads); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '2D world');
   const parts = ['plog', 'pstate', 'pform'].map($), homes = parts.map(p => { const mark = document.createComment(''); p.before(mark); return mark; }); // the real chat moves in here and goes back after
-  top.append(el('div', { className: 'whead' }, info, ...(o.powers ? [el('button', { type: 'button', className: 'btn', textContent: 'Powers', onclick: o.powers })] : []), el('button', { type: 'button', className: 'btn', textContent: 'Leave', onclick: () => close(true) })), ...parts);
-  const rest = [...document.querySelectorAll('body > header, body > main, body > footer')]; rest.forEach(e => e.inert = true); document.body.append(box); box.focus(); $('plog').scrollTop = 1e6;
+  // The chat can be folded away. New messages still pop up over people's heads, and the button counts them.
+  const fold = el('button', { type: 'button', className: 'btn', onclick: () => { folded(!top.classList.contains('folded')); box.focus(); } }); let missed = 0;
+  const folded = v => { top.classList.toggle('folded', v); store.set('worldchat', !v); missed = 0; label(); if (!v) $('plog').scrollTop = 1e6; }, label = () => { const v = top.classList.contains('folded'); fold.textContent = v ? `Show chat${missed ? ` (${missed})` : ''}` : 'Hide chat'; fold.setAttribute('aria-expanded', !v); };
+  top.append(el('div', { className: 'whead' }, info, fold, ...(o.powers ? [el('button', { type: 'button', className: 'btn', textContent: 'Powers', onclick: o.powers })] : []), el('button', { type: 'button', className: 'btn', textContent: 'Leave', onclick: () => close(true) })), ...parts);
+  const rest = [...document.querySelectorAll('body > header, body > main, body > footer')]; rest.forEach(e => e.inert = true); document.body.append(box); folded(!store.get('worldchat', true)); box.focus(); $('plog').scrollTop = 1e6;
   let mode = 'normal', set = MODES.normal, until = 0, open = true, raf = 0, last = performance.now(), debt = 0, batch = [], noted = 0, sent = 0, timer = 0, cam = null, live = false, sprung = [], boxed = 0, news = null, waved = 0;
   const best = (b => OB.map((_, i) => fair(b?.[i]) ? b[i] : 0))(store.get('obby', null)), found = store.get('coins', 0); let coins = Number.isFinite(found) ? found : 0, stars2 = [], boards = OB.map(() => []);
   const me = { ...M.newBody(...M.START()), u: o.me, n: 'You', tags: [], say: null, q: [] }; players.set(o.me, me); unknown.add(o.me);
@@ -42,7 +45,7 @@ export function openWorld(o) {
   const typing = e => e.target.closest?.('input,textarea,select,dialog') || e.ctrlKey || e.metaKey || e.altKey;
   const down = e => {
     if (document.querySelector('dialog[open]')) return; if (e.key === 'Escape' && e.target === $('pin')) return box.focus();
-    if (typing(e)) return; if (!e.repeat && e.key.length === 1) { if (e.key.toLowerCase() === 'r') return again(); if (e.key.toLowerCase() === 'h') return home(); if (/[1-6]/.test(e.key)) return emote(e.key - 1); } const k = key(e); if (k && !(e.key === ' ' && e.target.closest('button'))) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) press(k); } else if (e.key === 'Enter' && !e.target.closest('button,a')) { e.preventDefault(); $('pin').focus(); }
+    if (typing(e)) return; if (!e.repeat && e.key.length === 1) { if (e.key.toLowerCase() === 'r') return again(); if (e.key.toLowerCase() === 'h') return home(); if (/[1-6]/.test(e.key)) return emote(e.key - 1); } const k = key(e); if (k && !(e.key === ' ' && e.target.closest('button'))) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) press(k); } else if (e.key === 'Enter' && !e.target.closest('button,a')) { e.preventDefault(); if (top.classList.contains('folded')) folded(false); $('pin').focus(); }
   }, up = e => { const k = key(e); if (k) keys.delete(k); }, still = () => keys.clear();
   addEventListener('keydown', down, true); addEventListener('keyup', up); addEventListener('blur', still); $('pin').addEventListener('focus', still); c.onpointerdown = () => box.focus();
 
@@ -101,7 +104,7 @@ export function openWorld(o) {
 
   // ---- drawing ----
   const DPR = Math.min(2, devicePixelRatio || 1); let vw = 0, vh = 0; const fit = () => { vw = box.clientWidth; vh = box.clientHeight; if (c.width !== Math.round(vw * DPR) || c.height !== Math.round(vh * DPR)) { c.width = Math.round(vw * DPR); c.height = Math.round(vh * DPR); } }; fit(); const sizes = new ResizeObserver(() => { fit(); boxed = 0; }); sizes.observe(box); sizes.observe(top);
-  let low = 60; const began = performance.now(), touch = matchMedia('(pointer:coarse)').matches || /phone|tablet/.test(document.documentElement.dataset.screen || '');
+  let low = 60, side = 0; const began = performance.now(), touch = matchMedia('(pointer:coarse)').matches || /phone|tablet/.test(document.documentElement.dataset.screen || '');
   const stars = Array.from({ length: 70 }, (_, i) => [(i * 7919) % 1000 / 1000, (i * 104729) % 700 / 1000, 1 + i % 3 * .6]), font = "Figtree, system-ui, sans-serif";
   const pill = (px, py, w, h, r) => { x.beginPath(); x.roundRect(px, py, w, h, r); };
   function draw(now) {
@@ -122,9 +125,11 @@ export function openWorld(o) {
       if (p.say && now < p.say.end) { x.font = `600 15px ${font}`; const bw = Math.max(...p.say.lines.map(l => x.measureText(l).width)) + 22, bh = p.say.lines.length * 19 + 14, by = y - 18 - bh; x.fillStyle = '#fff'; pill(p.x - bw / 2, by, bw, bh, 12); x.fill(); x.beginPath(); x.moveTo(p.x - 6, by + bh - 1); x.lineTo(p.x + 6, by + bh - 1); x.lineTo(p.x, by + bh + 7); x.fill(); x.fillStyle = '#10211c'; p.say.lines.forEach((l, i) => x.fillText(l, p.x, by + 17 + i * 19)); }
     }
     // on the glass: the time of your run, coins, and news
-    x.setTransform(DPR, 0, 0, DPR, 0, 0); if (now - boxed > 500) { boxed = now; low = top.getBoundingClientRect().bottom; } const line = (t, yy, col, f) => { x.font = f; const tw = Math.min(vw - 24, x.measureText(t).width + 26); x.fillStyle = '#0b1814d9'; pill(vw / 2 - tw / 2, yy, tw, 30, 15); x.fill(); x.fillStyle = col; x.fillText(t, vw / 2, yy + 16, vw - 40); };
-    const run = me.run; line(run ? `${OB[run.o].name}  ${clockText(Math.max(0, o.now() / 1000 - run.t0))}  ·  ${run.cp}/${OB[run.o].at.length}${run.odd ? '  ·  no time' : best[run.o] ? `  ·  best ${clockText(best[run.o])}` : ''}` : `${coins} coin${coins === 1 ? '' : 's'}`, low + 10, run ? OB[run.o].color : '#ffd95a', `700 15px ${font}`);
-    if (news && now < news.end) line(news.t, low + 46, news.col, `800 16px ${font}`); else if (now - began < 14000) line(touch ? '» dashes. Slide down walls and jump off them.' : 'X or Shift: dash · S: drop down · R: checkpoint · jump off walls', low + 46, '#f4f2e8', `600 14px ${font}`);
+    x.setTransform(DPR, 0, 0, DPR, 0, 0); if (now - boxed > 500) { boxed = now; ({ bottom: low, left: side } = top.getBoundingClientRect()); } const line = (t, yy, col, f) => { x.font = f; const tw = Math.min(vw - 24, x.measureText(t).width + 26); x.fillStyle = '#0b1814d9'; pill(vw / 2 - tw / 2, yy, tw, 30, 15); x.fill(); x.fillStyle = col; x.fillText(t, vw / 2, yy + 16, vw - 40); };
+    const run = me.run, under = low + (run ? 46 : 10); if (run) line(`${OB[run.o].name}  ${clockText(Math.max(0, o.now() / 1000 - run.t0))}  ·  ${run.cp}/${OB[run.o].at.length}${run.odd ? '  ·  no time' : best[run.o] ? `  ·  best ${clockText(best[run.o])}` : ''}`, low + 10, OB[run.o].color, `700 15px ${font}`);
+    // coins: the top left corner, or the bottom left one where the chat takes the whole width
+    x.font = `800 16px ${font}`; const cw = x.measureText(coins).width + 46, cyy = side > cw + 20 ? 12 : vh - (touch ? 142 : 44); x.fillStyle = '#0b1814d9'; pill(12, cyy, cw, 32, 16); x.fill(); x.fillStyle = '#ffd95a'; x.beginPath(); x.arc(29, cyy + 16, 9, 0, 7); x.fill(); x.textAlign = 'left'; x.fillText(coins, 45, cyy + 17); x.textAlign = 'center'; x.fillStyle = '#c9962a'; x.beginPath(); x.arc(29, cyy + 16, 4.5, 0, 7); x.fill();
+    if (news && now < news.end) line(news.t, under, news.col, `800 16px ${font}`); else if (now - began < 14000) line(touch ? '» dashes. Slide down walls and jump off them.' : 'X or Shift: dash · S: drop down · R: checkpoint · jump off walls', under, '#f4f2e8', `600 14px ${font}`);
   }
   function frame(now) {
     if (!open) return; raf = requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; for (debt += dt; debt >= TICK; debt -= TICK) step(o.now() / 1000 - debt);
@@ -142,6 +147,7 @@ export function openWorld(o) {
     rename(u) { if (players.has(u)) { unknown.add(u); names(); } },
     act({ k, at, u }) { if (k === 'launch') { me.vy = -1700; me.ground = false; me.on = null; me.jumps = 1; if (me.run) me.run.odd = true; } else if (k === 'bring' && u !== o.me && /^\d+,\d+$/.test(at)) { const [ax, ay] = at.split(',').map(Number); me.x = Math.max(30, Math.min(W - 30, ax + Math.random() * 160 - 80)); me.y = Math.min(FLOOR, ay) - 60; me.vx = me.vy = 0; me.on = null; me.ground = false; me.run = me.back = null; } },
     say(u, t) {
+      if (u !== o.me && top.classList.contains('folded')) { missed++; label(); }
       const p = players.get(u); if (!p) return; x.font = `600 15px ${font}`; const lines = ['']; const long = [...t].length > 120 ? [...t].slice(0, 118).join('') + '…' : t;
       for (let w of long.split(' ')) { while (x.measureText(w).width > 230) { let n = w.length; while (n > 1 && x.measureText(w.slice(0, n)).width > 230) n--; lines.push(w.slice(0, n)); w = w.slice(n); } const l = lines.at(-1); if (l && x.measureText(`${l} ${w}`).width > 230) lines.push(w); else lines[lines.length - 1] = l ? `${l} ${w}` : w; }
       p.say = { lines: lines.filter(Boolean).slice(0, 6), end: performance.now() + 4000 + t.length * 50 };
