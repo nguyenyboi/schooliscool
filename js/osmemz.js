@@ -1,11 +1,12 @@
 // MEMZ.exe in Test OS: a harmless make-believe of the famous joke virus from 2016. It only draws things on top of the pretend desktop.
-// It reads, changes and deletes nothing, opens no websites, and everything goes back to normal with Escape, the small stop button or a reload.
+// It reads, changes and deletes nothing, opens no websites (the Nyan Cat video at the end is YouTube's own player), and everything goes back to normal with Escape, the small stop button or a reload.
 import { el, calm, pick } from './util.js';
 
 
 const still = () => calm.matches || !prefs.motion;
 const SEARCHES = ['how 2 remove a virus', 'is my computer haunted', 'how to get free robux no scam', 'why is my mouse moving by itself', 'how to download more ram', 'can a computer smell fear', 'what happens if you delete system32', 'my crush will not text back windows fix', 'how to tell mom the pc broke', 'free antivirus from a pop-up is it safe'];
 const BOXES = [['Error', 'Still using this computer?'], ['Error', 'Task failed successfully.'], ['Warning', 'Keyboard not found. Press any key to continue.'], ['MEMZ', 'Have you tried turning it off and never on again?'], ['System32', 'I\'m leaving. It\'s not you, it\'s MEMZ.'], ['Mouse', 'Your mouse has moved. Restart to apply the change.']];
+const NYAN = '2yJgwwDcgV8'; // "Nyan Cat! [Official]" on YouTube
 const NOTE = 'YOUR COMPUTER HAS BEEN FUCKED BY THE MEMZ TROJAN.\n\nYour computer won\'t boot up again,\nso use it as long as you can!\n\n:D\n\nTrying to kill MEMZ will cause your system to be\ndestroyed instantly, so don\'t try it :D';
 
 export function memz(w, os) {
@@ -67,6 +68,13 @@ export function memz(w, os) {
     const load = () => { say.textContent = `${n}% complete`; if (n >= 100) return later(boot, 500); n = Math.min(100, n + 9 + Math.random() * 16 | 0); later(load, 320); }; load();
     const boot = () => { end.className = 'omend dark'; const t = el('pre'), msg = 'Your computer has been trashed by the MEMZ trojan.\nNow enjoy the Nyan Cat...'; end.replaceChildren(t); let i = 0; const type = () => { t.textContent = msg.slice(0, ++i); if (i % 2) tone(900, 0, .02, 'square', .015); if (i < msg.length) later(type, 32); else later(() => cat(end), 1500); }; type(); };
   }
+  // The real cat with its real song: the official video, played by YouTube. Until it plays, or where YouTube is blocked, the drawn cat stays.
+  function real(end) {
+    const YT = 'https://www.youtube-nocookie.com', f = el('iframe', { title: 'Nyan Cat, the official video', allow: 'autoplay', referrerPolicy: 'strict-origin-when-cross-origin', tabIndex: -1, src: `${YT}/embed/${NYAN}?autoplay=1&controls=0&loop=1&playlist=${NYAN}&playsinline=1&rel=0&disablekb=1&fs=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` });
+    const hear = e => { if (!f.isConnected) return removeEventListener('message', hear); if (e.origin !== YT || e.source !== f.contentWindow) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (m.event === 'onError') return f.remove(); if (m.event === 'onStateChange' ? m.info === 1 : m.info?.playerState === 1) f.classList.add('playing'); };
+    const hello = () => { if (!f.isConnected || f.classList.contains('playing')) return; f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), YT); f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'], id: 1, channel: 'widget' }), YT); later(hello, 500); };
+    addEventListener('message', hear); f.onload = hello; end.append(f);
+  }
   function cat(end) { // a toaster-pastry cat flying through space, on a 160 by 90 screen
     const cv = el('canvas', { width: 160, height: 90 }), c = cv.getContext('2d'), stars = Array.from({ length: 26 }, () => [Math.random() * 160, Math.random() * 90, .4 + Math.random() * 1.2]), RAIN = ['#ff2b2b', '#ff9a1f', '#ffee3b', '#45e02e', '#2aa5ff', '#7a4dff']; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'A cat with a pastry body flies through space, leaving a rainbow'); end.replaceChildren(cv); const r = (k, x, y, a, b) => { c.fillStyle = k; c.fillRect(x, y, a, b); }; let f = 0;
     const draw = () => {
@@ -74,7 +82,7 @@ export function memz(w, os) {
       for (let x = 0; x < 66; x += 6) RAIN.forEach((k, i) => r(k, x, y + 1 + i * 3 + ((x / 6 + p) % 2), 6, 3)); r('#8d8d9c', 58, y + 9 + p, 6, 3); // tail
       for (const x of [65, 71, 85, 91]) r('#8d8d9c', x + p, y + 19, 4, 3); r('#1c1c26', 62, y - 1, 32, 21); r('#f3c892', 63, y, 30, 19); r('#ff8fd0', 65, y + 2, 26, 15); for (const [a, b] of [[68, 4], [75, 3], [82, 5], [70, 10], [78, 8], [73, 14], [67, 13], [80, 13]]) r('#e0318f', a, y + b, 1, 1);
       const h = y + 5 - p; r('#1c1c26', 83, h - 3, 4, 4); r('#1c1c26', 97, h - 3, 4, 4); r('#1c1c26', 82, h, 20, 14); r('#a5a5b5', 84, h - 2, 2, 4); r('#a5a5b5', 98, h - 2, 2, 4); r('#a5a5b5', 83, h + 1, 18, 12); r('#111', 87, h + 5, 2, 2); r('#111', 96, h + 5, 2, 2); r('#fff', 87, h + 5, 1, 1); r('#fff', 96, h + 5, 1, 1); r('#ff9d9d', 84, h + 8, 2, 2); r('#ff9d9d', 98, h + 8, 2, 2); r('#111', 89, h + 9, 7, 1); r('#111', 89, h + 8, 1, 1); r('#111', 92, h + 8, 1, 1); r('#111', 95, h + 8, 1, 1); later(draw, 90);
-    }; draw(); const tune = [659, 784, 880, 784, 659, 587, 659, 523, 587, 659, 784, 659, 587, 523, 440, 523]; let i = 0; const play = () => { if (!end.isConnected) return; tone(tune[i % 16], 0, .16, 'square', .035); if (i % 2 === 0) tone([131, 165, 110, 147][(i >> 2) % 4], 0, .2, 'triangle', .07); i++; later(play, 170); }; play();
+    }; draw(); const tune = [659, 784, 880, 784, 659, 587, 659, 523, 587, 659, 784, 659, 587, 523, 440, 523]; let i = 0; const play = () => { if (!end.isConnected || end.querySelector('.playing')) return; tone(tune[i % 16], 0, .16, 'square', .035); if (i % 2 === 0) tone([131, 165, 110, 147][(i >> 2) % 4], 0, .2, 'triangle', .07); i++; later(play, 170); }; play(); real(end);
   }
   function cursor() { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('width', 16); s.setAttribute('height', 24); p.setAttribute('d', 'M1 1v17l4-4 3 7 3-1-3-7h6z'); p.setAttribute('fill', '#fff'); p.setAttribute('stroke', '#000'); s.append(p); return s; }
 
