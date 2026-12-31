@@ -36,7 +36,8 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/global.js`, `js/chat-server.js`, `supabase/schema.sql` | Chat with real people, the Supabase project it uses, and what everyone is allowed to do |
 | `js/account.js`, `supabase/accounts.sql` | Signing in, and keeping the save in the account |
 | `js/gate.js`, `js/powers.js`, `js/notice.js`, `supabase/owner.sql`, `supabase/powers.sql` | Kicking people off the site, and the panel for the owner and moderators |
-| `js/os.js` | Test OS: the desktop, its windows and the browser |
+| `js/os.js`, `css/os.css` | Test OS: the desktop, its windows and the browser |
+| `js/osapps.js` | Apps that only exist in Test OS: Notepad, Paint, Files, Terminal, Task Manager, Personalize |
 | `js/names.js`, `supabase/names.sql` | Picking a chat name, and the list of what isn't allowed in one |
 | `js/world.js`, `js/music.js`, `supabase/world.sql` | The 2D world, and music for everyone |
 | `js/ai.js` | Loads and runs the AI |

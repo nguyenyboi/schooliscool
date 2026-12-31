@@ -3,16 +3,58 @@
 import { $, el, store, calm } from './util.js';
 import { gameNames } from './arcade.js';
 import { LINKS } from './links.js';
+import { EXTRA, files } from './osapps.js';
 
-const APPS = { main: ['Main', '🏠', '#7cc4ff,#2f6fe0'], games: ['Games', '🎮', '#ffe08a,#f09a2a'], browser: ['Browser', '🌐', '#7ff0d2,#1583d8'], tools: ['Tools', '🧮', '#a7d8ff,#3b7bd6'], proxies: ['Proxies', '🛰️', '#ffc79b,#e0672f'], ai: ['AI', '🤖', '#aef3c0,#2a9d6a'], chat: ['Chat', '💬', '#ffb9cb,#d94f83'], settings: ['Settings', '⚙️', '#d9c9ff,#7a5cd0'] };
+const APPS = { main: ['Main', '🏠', '#7cc4ff,#2f6fe0'], games: ['Games', '🎮', '#ffe08a,#f09a2a'], browser: ['Browser', '🌐', '#7ff0d2,#1583d8'], tools: ['Tools', '🧮', '#a7d8ff,#3b7bd6'], proxies: ['Proxies', '🛰️', '#ffc79b,#e0672f'], ai: ['AI', '🤖', '#aef3c0,#2a9d6a'], chat: ['Chat', '💬', '#ffb9cb,#d94f83'], settings: ['Settings', '⚙️', '#d9c9ff,#7a5cd0'], ...EXTRA }; // the ones in EXTRA are built in js/osapps.js
 const icon = k => { const i = el('i', { className: 'oicon', textContent: APPS[k][1] }); i.style.background = `linear-gradient(145deg,${APPS[k][2]})`; i.setAttribute('aria-hidden', 'true'); return i; };
 const btn = (className, label, onclick, ...kids) => { const b = el('button', { type: 'button', className, title: label, onclick }, ...kids); b.setAttribute('aria-label', label); return b; };
 const DRAW = { min: 'M2 6h8', max: 'M2.500 2.500h7v7h-7z', back: 'M2 4h6v6H2zM4 4V2h6v6H8', close: 'M2.500 2.500l7 7M9.500 2.500l-7 7' };
 const svg = k => { const s = el('span', { className: 'osvg' }); s.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${DRAW[k]}" fill="none" stroke="currentColor"/></svg>`; return s; };
 const BAR = 48, small = () => innerWidth < 700;
 
-let root = null, desk, dock, start, time, wins = new Map(), top = 1, front = null, active = null, ticking, onexit;
+let root = null, desk, dock, start, time, quick, wins = new Map(), began = 0, top = 1, front = null, active = null, ticking, onexit;
 export const running = () => !!root;
+
+// ---- how it looks ---- ("os" is part of the save; "osdesk", where things are on the screen, stays on this device)
+const WALLS = {
+  bloom: ['Bloom', 'radial-gradient(38vmax 30vmax at 50% 62%,#8fd3ff 0,#3f8dff 32%,transparent 70%),radial-gradient(30vmax 40vmax at 34% 78%,#2450d8 0,transparent 68%),radial-gradient(30vmax 40vmax at 67% 80%,#5a4be0 0,transparent 68%),linear-gradient(#0a1f4d,#0c3b8c 60%,#071a45)'],
+  aurora: ['Aurora (moves)', 'radial-gradient(50% 40% at 30% 30%,#2cf5b588,transparent),radial-gradient(45% 50% at 70% 25%,#7a5cff99,transparent),linear-gradient(#04101f,#0a2a3d 70%,#123)'],
+  sunset: ['Sunset', 'radial-gradient(24vmax 24vmax at 50% 78%,#fff0b8 0,#ffc46b 38%,transparent 72%),linear-gradient(#2b1b5a,#a03a7e 45%,#ff7a59 75%,#ffb765)'],
+  forest: ['Forest', 'radial-gradient(70% 45% at 20% 100%,#0c3b2a 0 60%,transparent 61%),radial-gradient(80% 38% at 80% 100%,#14553b 0 60%,transparent 61%),radial-gradient(100% 60% at 50% 105%,#2a7d57 0 60%,transparent 61%),linear-gradient(#bfe9ff,#eafaf0)'],
+  dunes: ['Dunes', 'radial-gradient(90% 50% at 15% 108%,#a5532e 0 60%,transparent 61%),radial-gradient(90% 45% at 90% 104%,#cf7a42 0 60%,transparent 61%),radial-gradient(12vmax 12vmax at 72% 28%,#fff7df 0 40%,transparent 42%),linear-gradient(#f7c78f,#f2a36b)'],
+  space: ['Space', 'radial-gradient(1.500px 1.500px at 20% 30%,#fff,transparent),radial-gradient(1.500px 1.500px at 70% 18%,#fff,transparent),radial-gradient(2px 2px at 42% 62%,#cfe,transparent),radial-gradient(1.500px 1.500px at 86% 55%,#fff,transparent),radial-gradient(2px 2px at 60% 80%,#fed,transparent),radial-gradient(40vmax 26vmax at 75% 70%,#7b2fa788,transparent),radial-gradient(40vmax 30vmax at 20% 25%,#1b4bb888,transparent),#05060f'],
+  candy: ['Candy', 'linear-gradient(135deg,#ffd1e8,#c9b6ff 50%,#a6e3ff)'], mint: ['Mint', 'linear-gradient(160deg,#d8fff0,#7fd8c0 60%,#3a9d92)'], chalk: ['Chalkboard', 'radial-gradient(70vw 60vh at 85% 0,#ffd95a26,transparent 70%),radial-gradient(60vw 60vh at 0 100%,#1d5a6a88,transparent 70%),#10211c'], night: ['Plain dark', 'linear-gradient(#1a1d24,#0d0f14)'],
+};
+const BASE = { wall: 'bloom', dark: true, glass: true, accent: '#60cdff', left: false, secs: false, again: false, night: false, dim: 0, pins: ['main', 'games', 'browser', 'tools', 'proxies', 'ai', 'chat', 'settings', 'files'] };
+const look = () => { const L = { ...BASE, ...store.get('os', {}) }; if (!/^#[0-9a-f]{6}$/i.test(L.accent)) L.accent = BASE.accent; L.pins = (Array.isArray(L.pins) ? L.pins : BASE.pins).filter(k => APPS[k]); L.dim = Math.max(0, Math.min(70, +L.dim || 0)); return L; };
+const setLook = change => { store.set('os', { ...look(), ...change }); dress(); };
+const spots = change => { const d = store.get('osdesk', {}); if (change) store.set('osdesk', { ...d, ...change }); return d; };
+function dress() {
+  if (!root) return; const L = look(), w = root.querySelector('.owall'), pic = L.wall.startsWith?.('pic:') && files.get(L.wall.slice(4)), back = pic ? `center/cover no-repeat url("${pic.data}")` : (WALLS[L.wall] || WALLS.bloom)[1];
+  if (w.dataset.back !== back.slice(0, 200) + back.length) { w.dataset.back = back.slice(0, 200) + back.length; w.style.background = back; if (!still()) w.animate({ opacity: [.2, 1] }, { duration: 450, easing: 'ease-out' }); } w.classList.toggle('moves', L.wall === 'aurora');
+  root.classList.toggle('light', !L.dark); root.classList.toggle('flat', !L.glass); root.classList.toggle('left', L.left); root.style.setProperty('--accent', L.accent);
+  const [a, b, c] = [1, 3, 5].map(i => parseInt(L.accent.slice(i, i + 2), 16)); root.style.setProperty('--on', a * .299 + b * .587 + c * .114 > 130 ? '#10211c' : '#fff');
+  root.querySelector('.odim').style.opacity = L.dim / 100; root.querySelector('.onight').hidden = !L.night; tick(); pins(); dispatchEvent(new Event('os-look'));
+}
+
+// ---- menus that pop up ---- (one at a time)
+let popped = null;
+function unpop() { const p = popped; if (!p) return; popped = null; p.by?.setAttribute('aria-expanded', false); if (still()) return p.box.remove(); p.box.inert = true; p.box.animate({ opacity: [1, 0], transform: ['none', 'translateY(10px)'] }, { duration: 130, easing: 'ease-in', fill: 'both' }).onfinish = () => p.box.remove(); }
+function pop(name, by, box, up = true) {
+  const same = popped?.name === name; unpop(); menu(false); if (same && by) return; popped = { name, by, box }; by?.setAttribute('aria-expanded', true); root.append(box); if (!still()) box.animate({ opacity: [0, 1], transform: [`translateY(${up ? 24 : -8}px)`, 'none'] }, { duration: 220, easing: OUT });
+  (box.querySelector('button,input') || box).focus({ preventScroll: true });
+}
+// A right-click menu. items: [text, what it does], or null for a line.
+function ctx(x, y, items) {
+  const box = el('div', { className: 'octx' }, ...items.map(i => { if (!i) return el('hr'); const b = el('button', { type: 'button', textContent: i[0], onclick: () => { unpop(); i[1](); } }); b.setAttribute('role', 'menuitem'); return b; })); box.setAttribute('role', 'menu'); box.oncontextmenu = e => e.preventDefault();
+  box.onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const b = [...box.querySelectorAll('button')]; b[(b.indexOf(document.activeElement) + d + b.length) % b.length].focus(); };
+  pop('ctx', null, box, false); box.style.left = `${Math.max(4, Math.min(x, innerWidth - box.offsetWidth - 6))}px`; box.style.top = `${y + box.offsetHeight > innerHeight - 6 ? Math.max(4, y - box.offsetHeight) : y}px`;
+}
+// Asks yes or no, or for a line of text when "was" is given. Resolves with true or the text, or null.
+const ask = (head, text, go, was) => new Promise(done => {
+  let out = null; const d = el('dialog', { className: 'sure' }), i = was === undefined ? null : el('input', { type: 'text', maxLength: 40, value: was, required: true }); i?.setAttribute('aria-label', head);
+  d.append(el('form', { onsubmit: e => { e.preventDefault(); out = i ? i.value : true; d.close(); } }, el('h2', { textContent: head }), ...(text ? [el('p', { textContent: text })] : []), ...(i ? [i] : []), el('div', { className: 'bar' }, el('button', { type: 'button', className: 'btn', textContent: 'Cancel', onclick: () => d.close() }), el('button', { className: 'btn main', textContent: go })))); d.onclose = () => { d.remove(); done(out); }; root.append(d); d.showModal(); i?.select();
+});
 
 // ---- movement ---- (only transforms and opacity, so the pages in the windows aren't laid out again on every frame)
 const still = () => calm.matches || !prefs.motion, OUT = 'cubic-bezier(.16,1,.3,1)', IN = 'cubic-bezier(.5,0,.75,.2)';
@@ -28,10 +70,10 @@ function glide(w, change, ms = 320) {
 }
 // Small and see-through, on top of the window's taskbar button.
 function docked(w) {
-  const t = dock.querySelector(`[data-app=${w.app}]`).getBoundingClientRect(), b = w.box; return { opacity: 0, transform: `translate(${t.x + t.width / 2 - b.offsetLeft - b.offsetWidth / 2}px,${t.y + t.height / 2 - b.offsetTop - b.offsetHeight / 2}px) scale(.12)` };
+  const t = (dock.querySelector(`[data-app=${w.app}]`) || dock).getBoundingClientRect(), b = w.box; return { opacity: 0, transform: `translate(${t.x + t.width / 2 - b.offsetLeft - b.offsetWidth / 2}px,${t.y + t.height / 2 - b.offsetTop - b.offsetHeight / 2}px) scale(.12)` };
 }
 const REST = { opacity: 1, transform: 'none' };
-const hop = k => { if (!still()) dock.querySelector(`[data-app=${k}] .oicon`).animate([{ transform: 'none' }, { transform: 'scale(.78)' }, { transform: 'translateY(-5px) scale(1.06)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); };
+const hop = k => { if (!still()) dock.querySelector(`[data-app=${k}] .oicon`)?.animate([{ transform: 'none' }, { transform: 'scale(.78)' }, { transform: 'translateY(-5px) scale(1.06)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); };
 
 // ---- windows ----
 function place(w) {
@@ -41,37 +83,52 @@ function place(w) {
   s.left = `${w.x}px`; s.top = `${w.y}px`; s.width = `${w.w}px`; s.height = `${w.h}px`;
 }
 function focus(w) {
-  menu(false); if (!w) { front = null; } else { if (w.min) { w.min = false; w.box.hidden = false; anim(w, [docked(w), REST], 340, OUT); } if (front !== w) w.box.style.zIndex = ++top; front = w; }
-  for (const o of wins.values()) o.box.classList.toggle('front', o === front); tasks();
+  menu(false); unpop(); if (w && overview) return leaveView(w); if (!w) { front = null; } else { if (w.min) { w.min = false; w.box.hidden = false; anim(w, [docked(w), REST], 340, OUT); } if (front !== w) w.box.style.zIndex = ++top; front = w; }
+  for (const o of wins.values()) o.box.classList.toggle('front', o === front); tasks(); remember();
 }
 const next = () => focus([...wins.values()].filter(w => !w.min).sort((a, b) => b.box.style.zIndex - a.box.style.zIndex)[0]);
-const inside = w => { try { return w.frame.contentWindow.document && w.app !== 'browser' ? w.frame.contentWindow : null; } catch { return null; } };
+const inside = w => { try { return w.app !== 'browser' && w.frame?.contentWindow?.document ? w.frame.contentWindow : null; } catch { return null; } };
 const tell = (w, type, detail) => { const f = inside(w); if (f) f.dispatchEvent(new f.CustomEvent(type, { detail })); };
 function minimize(w) { tell(w, 'sic', { type: 'pause' }); w.min = true; anim(w, [REST, docked(w)], 260, IN, () => { w.box.hidden = true; }); next(); }
-function close(w) { w.stop?.(); wins.delete(w.app); w.box.inert = true; w.box.style.pointerEvents = 'none'; anim(w, [REST, { opacity: 0, transform: 'scale(.9)' }], 170, 'ease-in', () => w.box.remove()); next(); }
-const toggle = w => glide(w, () => { w.max = !w.max; place(w); });
+function close(w) { w.flush?.(); w.stop?.(); keepSize(w); wins.delete(w.app); w.box.inert = true; w.box.style.pointerEvents = 'none'; anim(w, [REST, { opacity: 0, transform: 'scale(.9)' }], 170, 'ease-in', () => w.box.remove()); next(); pins(); }
+const toggle = w => { glide(w, () => { w.max = !w.max; if (!w.max) loose(w); place(w); }); keepSize(w); };
+// Parts of the screen a window can fill: [left, top, width, height] from 0 to 1.
+const ZONES = { full: [0, 0, 1, 1], left: [0, 0, .5, 1], right: [.5, 0, .5, 1], tl: [0, 0, .5, .5], tr: [.5, 0, .5, .5], bl: [0, .5, .5, .5], br: [.5, .5, .5, .5], big: [0, 0, .66, 1], side: [.66, 0, .34, 1] };
+const area = v => { const [x, y, w, h] = ZONES[v], W = innerWidth, H = innerHeight - BAR; return { x: x * W, y: y * H, w: w * W, h: h * H }; };
+const loose = w => { if (w.free) Object.assign(w, w.free); w.free = null; }; // back to the size it had before it was snapped
+const settle = (w, v) => { w.max = v === 'full'; if (w.max) return; w.free ||= { x: w.x, y: w.y, w: w.w, h: w.h }; Object.assign(w, area(v)); };
+const snapTo = (w, v) => { if (small()) return; glide(w, () => { settle(w, v); place(w); }); };
+const keepSize = w => { const { x, y, w: W, h } = w.free || w; if (root && !small()) spots({ size: { ...spots().size, [w.app]: { x, y, w: W, h, max: w.max } } }); };
+const packed = () => [...wins.values()].sort((a, b) => a.box.style.zIndex - b.box.style.zIndex).map(w => ({ app: w.app, x: w.x, y: w.y, w: w.w, h: w.h, max: w.max, minned: w.min, free: w.free, url: w.keep?.(), file: w.file }));
+let saving = 0; const remember = () => { clearTimeout(saving); saving = setTimeout(() => { if (root) spots({ open: look().again ? packed() : [] }); }, 400); };
+function layouts(w) { // the little pictures under the maximize button
+  if (small() || !wins.has(w.app) || popped?.name === 'layouts') return; const box = el('div', { className: 'olays' }, ...[['left', 'right'], ['big', 'side'], ['tl', 'tr', 'bl', 'br']].map(set => el('div', { className: 'olay' }, ...set.map(v => { const b = btn('', { left: 'Left half', right: 'Right half', big: 'Left two thirds', side: 'Right third', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' }[v], () => { unpop(); focus(w); snapTo(w, v); }), z = ZONES[v]; b.style.cssText = `left:${z[0] * 100}%;top:${z[1] * 100}%;width:${z[2] * 100}%;height:${z[3] * 100}%`; return b; }))));
+  const r = w.maxb.getBoundingClientRect(); pop('layouts', null, box, false); box.style.left = `${Math.max(6, Math.min(innerWidth - box.offsetWidth - 6, r.left + r.width / 2 - box.offsetWidth / 2))}px`; box.style.top = `${r.bottom + 4}px`; box.onpointerleave = () => setTimeout(() => { if (popped?.box === box && !box.matches(':hover')) unpop(); }, 250);
+}
 
-export function openApp(app, { game, at } = {}) {
+export function openApp(app, { game, at, file, show } = {}) {
   if (!root || !APPS[app]) return; const had = wins.get(app);
-  if (had) { focus(had); if (game) inside(had)?.sicPlay?.(game); return keyboard(had); }
-  const n = wins.size % 6, w = { app, w: Math.min(1000, innerWidth * .74), h: Math.min(700, (innerHeight - BAR) * .84), max: false, min: false, ...at }; w.x ??= (innerWidth - w.w) / 2 - 60 + n * 28; w.y ??= Math.max(0, Math.min(innerHeight - BAR - w.h - 4, (innerHeight - BAR - w.h) / 2 - 40 + n * 28));
+  if (had) { focus(had); if (game) inside(had)?.sicPlay?.(game); if (file !== undefined) had.open?.(file); if (show) had.show?.(show); return keyboard(had); }
+  const n = wins.size % 6, [, , , make, dw = 1000, dh = 700] = APPS[app], was = spots().size?.[app], w = { app, file, w: Math.min(dw, innerWidth * (make ? .9 : .74)), h: Math.min(dh, (innerHeight - BAR) * .84), max: false, min: false, ...(was && [was.x, was.y, was.w, was.h].every(Number.isFinite) ? was : {}), ...at }; w.x ??= (innerWidth - w.w) / 2 - 60 + n * 28; w.y ??= Math.max(0, Math.min(innerHeight - BAR - w.h - 4, (innerHeight - BAR - w.h) / 2 - 40 + n * 28));
   const name = APPS[app][0], bar = el('div', { className: 'otitle' }), grip = el('div', { className: 'ogrip' });
-  w.maxb = btn('octl', 'Maximize or restore', () => toggle(w)); w.box = el('section', { className: 'owin' }); w.box.setAttribute('aria-label', name);
+  w.maxb = btn('octl', 'Maximize or restore', () => { unpop(); toggle(w); }); let wait = 0; w.maxb.onpointerenter = e => { if (e.pointerType === 'mouse') wait = setTimeout(() => layouts(w), 500); }; w.maxb.onpointerleave = w.maxb.onpointerdown = () => clearTimeout(wait); w.box = el('section', { className: 'owin' }); w.box.setAttribute('aria-label', name);
   bar.append(icon(app), el('span', { textContent: name }), btn('octl', 'Minimize', () => minimize(w), svg('min')), w.maxb, btn('octl oclose', 'Close', () => close(w), svg('close')));
-  w.frame = el('iframe', { title: name, allow: 'fullscreen; autoplay; clipboard-write; gamepad', allowFullscreen: true }); w.box.append(bar);
-  if (app === 'browser') browser(w); else {
+  w.box.append(bar); if (!make) w.frame = el('iframe', { title: name, allow: 'fullscreen; autoplay; clipboard-write; gamepad', allowFullscreen: true });
+  if (make) { w.body = el('div', { className: 'obody' }); w.box.append(w.body); make(w, OS); if (show) w.show?.(show); } else if (app === 'browser') browser(w); else {
     w.frame.src = `index.html?app=${app}${game ? `&game=${encodeURIComponent(game)}` : ''}#/${app}`; w.box.append(w.frame);
-    w.frame.onload = () => { inside(w)?.addEventListener('pointerdown', () => { if (front !== w || opened()) focus(w); }, true); keyboard(w); };
+    w.frame.onload = () => { const f = inside(w); f?.addEventListener('pointerdown', () => { if (front !== w || opened() || popped) focus(w); }, true); f?.addEventListener('keydown', keys, true); keyboard(w); };
   }
-  w.box.append(grip); w.box.addEventListener('pointerdown', () => { if (front !== w) focus(w); });
+  w.box.append(grip); w.box.addEventListener('pointerdown', () => { if (front !== w || overview) focus(w); });
+  bar.oncontextmenu = e => { e.preventDefault(); ctx(e.clientX, e.clientY, [[w.max ? 'Restore' : 'Maximize', () => toggle(w)], ['Minimize', () => minimize(w)], null, ['Left half', () => snapTo(w, 'left')], ['Right half', () => snapTo(w, 'right')], null, ['Close', () => close(w)]]); };
   bar.ondblclick = e => { if (!e.target.closest('button')) toggle(w); }; drag(bar, w, false); drag(grip, w, true);
-  wins.set(app, w); desk.append(w.box); place(w); focus(w); hop(app); if (w.minned) { w.min = w.box.hidden = true; next(); } else if (!at) anim(w, [{ opacity: 0, transform: 'translateY(36px) scale(.88)' }, REST], 360, OUT);
+  wins.set(app, w); pins(); desk.append(w.box); place(w); focus(w); hop(app); if (make) keyboard(w); if (w.minned) { w.min = w.box.hidden = true; next(); } else if (!at) anim(w, [{ opacity: 0, transform: 'translateY(36px) scale(.88)' }, REST], 360, OUT);
 }
 // Moving and resizing. Dropped on the top edge it fills the screen, on a side it fills that half.
 function drag(handle, w, size) {
   let g = null; const hint = v => {
-    let h = desk.querySelector('.osnap'); if (!v && !h) return; if (!h) { h = desk.appendChild(el('div', { className: 'osnap' })); const b = w.box, k = h.style; k.inset = `${w.y + g.ty}px ${innerWidth - b.offsetWidth - w.x - g.tx}px ${innerHeight - BAR - b.offsetHeight - w.y - g.ty}px ${w.x + g.tx}px`; h.offsetWidth; k.inset = ''; }
-    h.className = `osnap ${v || 'gone'}`; if (!v) { h.classList.remove('osnap'); h.classList.add('osnapout'); setTimeout(() => h.remove(), 200); }
+    let h = desk.querySelector('.osnap'); if (!v && !h) return; const at = (k, r) => { k.left = `${r.x}px`; k.top = `${r.y}px`; k.width = `${r.w}px`; k.height = `${r.h}px`; };
+    if (!v) { h.className = 'osnapout'; return setTimeout(() => h.remove(), 200); } if (h?.dataset.v === v) return;
+    if (!h) { h = desk.appendChild(el('div', { className: 'osnap' })); at(h.style, { x: w.x + g.tx, y: w.y + g.ty, w: w.box.offsetWidth, h: w.box.offsetHeight }); h.offsetWidth; } h.dataset.v = v; const r = area(v); at(h.style, { x: r.x + 6, y: r.y + 6, w: r.w - 12, h: r.h - 12 });
   };
   // The window trails the pointer by a few hundredths of a second, which evens out jumpy mice and touchscreens.
   const step = now => {
@@ -84,17 +141,17 @@ function drag(handle, w, size) {
     if (!g || size && w.max) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; if (!g.moved && Math.hypot(dx, dy) < 5) return;
     if (!g.moved) { // the frames would swallow the pointer, so they're switched off until it's let go
       g.moved = true; root.classList.add('odrag'); w.anim?.cancel(); w.anim = null; if (!size) w.box.classList.add('lift');
-      if (w.max && !size) { w.max = false; w.x = g.wx = g.x - w.w * (g.x / innerWidth); w.y = g.wy = 0; place(w); if (!still()) w.box.animate({ scale: [1.12, 1], opacity: [.7, 1] }, { duration: 220, easing: OUT }); }
+      if ((w.max || w.free) && !size) { const k = (g.x - w.box.offsetLeft) / w.box.offsetWidth, y = w.box.offsetTop; w.max = false; loose(w); w.x = g.wx = g.x - w.w * k; w.y = g.wy = y; place(w); if (!still()) w.box.animate({ scale: [1.12, 1], opacity: [.7, 1] }, { duration: 220, easing: OUT }); }
       g.at = performance.now(); g.raf = requestAnimationFrame(step);
     }
-    g.tx = dx; g.ty = size ? dy : Math.max(-g.wy, dy); if (!size) { g.snap = e.clientY < 6 ? 'full' : e.clientX < 6 ? 'left' : e.clientX > innerWidth - 7 ? 'right' : ''; hint(g.snap); }
+    g.tx = dx; g.ty = size ? dy : Math.max(-g.wy, dy); if (!size) { const L = e.clientX < 6, R = e.clientX > innerWidth - 7, T = e.clientY < 70, B = e.clientY > innerHeight - BAR - 70; g.snap = L ? T ? 'tl' : B ? 'bl' : 'left' : R ? T ? 'tr' : B ? 'br' : 'right' : e.clientY < 6 ? 'full' : ''; hint(g.snap); }
   };
   handle.onpointerup = handle.onpointercancel = () => {
     if (!g) return; const d = g; g = null; cancelAnimationFrame(d.raf); root.classList.remove('odrag'); hint(''); w.box.classList.remove('lift'); if (!d.moved) return;
     glide(w, () => {
       if (size) { w.w = d.ww + d.tx; w.h = d.wh + d.ty; } else { w.x = d.wx + d.tx; w.y = d.wy + d.ty; }
-      if (d.snap === 'full') { w.max = true; w.x = d.wx; w.y = Math.max(20, d.wy); } else if (d.snap) { w.w = innerWidth / 2; w.h = innerHeight - BAR; w.y = 0; w.x = d.snap === 'left' ? 0 : innerWidth / 2; } place(w);
-    }, d.snap ? 320 : 180);
+if (d.snap) { w.free = { x: d.wx, y: Math.max(20, d.wy), w: w.w, h: w.h }; if (d.snap === 'full') { Object.assign(w, w.free); w.free = null; } settle(w, d.snap); } else if (size) w.free = null; place(w);
+    }, d.snap ? 320 : 180); keepSize(w); remember();
   };
 }
 
@@ -141,48 +198,131 @@ const opened = () => !start.hidden && !shut;
 const run = (k, o) => { menu(false); openApp(k, o); };
 function fill(q) {
   q = q.trim().toLowerCase(); const list = start.querySelector('.olist'), games = gameNames(), row = (k, t, note, o) => btn('orow', t, () => run(k, o), icon(k), el('span', {}, t, el('small', { textContent: note })));
-  const grid = el('div', { className: 'ogrid' }, ...Object.keys(APPS).map(k => btn('otile', APPS[k][0], () => run(k), icon(k), el('span', { textContent: APPS[k][0] }))));
-  if (!q) { const recent = store.get('recent', []).filter(n => games.includes(n)).slice(0, 6); return list.replaceChildren(el('h2', { textContent: 'Pinned' }), grid, el('h2', { textContent: 'Recommended' }), el('div', { className: 'orows' }, ...(recent.length ? recent : games.slice(0, 6)).map(n => row('games', n, recent.length ? 'Played recently' : 'Game', { game: n })))); }
-  const found = [...Object.keys(APPS).filter(k => APPS[k][0].toLowerCase().includes(q)).map(k => row(k, APPS[k][0], 'App')), ...games.filter(n => n.toLowerCase().includes(q)).slice(0, 14).map(n => row('games', n, 'Game', { game: n }))];
+  const grid = el('div', { className: 'ogrid' }, ...Object.keys(APPS).map(k => { const b = btn('otile', APPS[k][0], () => run(k), icon(k), el('span', { textContent: APPS[k][0] })); b.oncontextmenu = e => { e.preventDefault(); ctx(e.clientX, e.clientY, appMenu(k)); }; return b; }));
+  if (!q) { const recent = store.get('recent', []).filter(n => games.includes(n)).slice(0, 6); return list.replaceChildren(el('h2', { textContent: 'Apps' }), grid, el('h2', { textContent: 'Recommended' }), el('div', { className: 'orows' }, ...(recent.length ? recent : games.slice(0, 6)).map(n => row('games', n, recent.length ? 'Played recently' : 'Game', { game: n })))); }
+  const found = [...Object.keys(APPS).filter(k => APPS[k][0].toLowerCase().includes(q)).map(k => row(k, APPS[k][0], 'App')), ...files.all().filter(f => !f.bin && f.name.toLowerCase().includes(q)).slice(0, 6).map(f => row(f.kind === 'pic' ? 'paint' : 'notepad', f.name, f.kind === 'pic' ? 'Picture' : 'Note', { file: f.id })), ...games.filter(n => n.toLowerCase().includes(q)).slice(0, 14).map(n => row('games', n, 'Game', { game: n }))];
   list.replaceChildren(found.length ? el('div', { className: 'orows' }, ...found) : el('p', { textContent: 'Nothing found.' }));
 }
 function tasks() {
   for (const b of dock.querySelectorAll('[data-app]')) { const w = wins.get(b.dataset.app); b.classList.toggle('on', !!w); b.classList.toggle('front', !!w && w === front); }
 }
-const tick = () => { const d = new Date(); time.replaceChildren(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), el('br'), d.toLocaleDateString()); };
+const appMenu = k => { const w = wins.get(k), P = look().pins; return [...(w ? [] : [['Open', () => openApp(k)]]), P.includes(k) ? ['Unpin from taskbar', () => setLook({ pins: P.filter(x => x !== k) })] : ['Pin to taskbar', () => setLook({ pins: [...P, k] })], ...(w ? [null, [w.min ? 'Show' : 'Minimize', () => w.min ? focus(w) : minimize(w)], ['Close', () => close(w)]] : [])]; };
+// The taskbar: what's pinned, then anything else that's open.
+function pins() {
+  if (!root) return; const want = [...new Set([...look().pins, ...wins.keys()])], have = [...dock.querySelectorAll('[data-app]')]; if (have.map(b => b.dataset.app).join() !== want.join()) {
+    const old = Object.fromEntries(have.map(b => [b.dataset.app, [b, b.offsetLeft]])); have.forEach(b => b.remove());
+    for (const k of want) dock.append(old[k]?.[0] || (() => { const b = btn('otask', APPS[k][0], () => { const w = wins.get(k); if (w && w === front && !overview) minimize(w); else openApp(k); }, icon(k)); b.dataset.app = k; b.oncontextmenu = e => { e.preventDefault(); ctx(e.clientX, innerHeight - BAR - 6, appMenu(k)); }; if (!still()) b.animate({ opacity: [0, 1], scale: [.5, 1] }, { duration: 260, easing: OUT }); return b; })());
+    if (!still()) for (const k of want) if (old[k]) { const d = old[k][1] - old[k][0].offsetLeft; if (d) old[k][0].animate({ transform: [`translateX(${d}px)`, 'none'] }, { duration: 260, easing: OUT }); }
+  } tasks();
+}
+let power = null; // the battery, where the browser tells
+const tick = () => { if (!root) return; const d = new Date(); time.replaceChildren(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(look().secs ? { second: '2-digit' } : {}) }), el('br'), d.toLocaleDateString()); quick.textContent = `${navigator.onLine ? '📶' : '✈️'}${power ? ` ${power.charging ? '🔌' : '🔋'} ${Math.round(power.level * 100)}%` : ' ⚙'}`; };
+
+// ---- quick settings and the calendar ----
+function quicks(by) {
+  const box = el('div', { className: 'oquick' }), full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+  const draw = () => {
+    const L = look(), tile = (sign, t, on, f) => { const b = el('button', { type: 'button', className: 'oqt', onclick: () => { f(); setTimeout(draw, 80); } }, el('i', { textContent: sign }), el('span', { textContent: t })); b.setAttribute('aria-pressed', on); return b; }, was = [...box.querySelectorAll('button')].indexOf(document.activeElement);
+    const dim = el('input', { type: 'range', min: 30, max: 100, value: 100 - L.dim, oninput: () => setLook({ dim: 100 - dim.value }) }); dim.setAttribute('aria-label', 'Brightness');
+    box.replaceChildren(el('div', { className: 'oqs' }, ...(document.fullscreenEnabled ? [tile('⛶', 'Full screen', !!document.fullscreenElement, full)] : []), tile('🌙', 'Dark mode', L.dark, () => setLook({ dark: !L.dark })), tile('🔆', 'Night light', L.night, () => setLook({ night: !L.night })), tile('🎞️', 'Animations', prefs.motion, () => prefs.save({ motion: !prefs.motion })), tile('🔒', 'Lock', false, lock), tile('🖌️', 'Personalize', false, () => openApp('personalize'))),
+      el('label', {}, '☀️', dim), el('p', { textContent: `${navigator.onLine ? 'Online' : 'Offline'}${power ? `, battery ${Math.round(power.level * 100)}%${power.charging ? ' and charging' : ''}` : ''}` })); if (was >= 0) box.querySelectorAll('button')[was]?.focus();
+  };
+  draw(); pop('quick', by, box);
+}
+function calendar(by) {
+  const box = el('div', { className: 'ocal' }), now = new Date(); let y = now.getFullYear(), m = now.getMonth();
+  const draw = () => {
+    const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), go = n => () => { const d = new Date(y, m + n); y = d.getFullYear(); m = d.getMonth(); draw(); box.querySelectorAll('button')[n < 0 ? 0 : 1].focus(); };
+    box.replaceChildren(el('h2', { textContent: now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) }), el('div', { className: 'ocalh' }, el('b', { textContent: first.toLocaleDateString([], { month: 'long', year: 'numeric' }) }), btn('octl', 'Month before', go(-1), '‹'), btn('octl', 'Next month', go(1), '›')),
+      el('div', { className: 'ocald' }, ...[...Array(7)].map((_, i) => el('small', { textContent: new Date(2023, 0, 1 + i).toLocaleDateString([], { weekday: 'narrow' }) })), ...[...Array(first.getDay())].map(() => el('span')), ...[...Array(days)].map((_, i) => el('span', { textContent: i + 1, className: i + 1 === now.getDate() && m === now.getMonth() && y === now.getFullYear() ? 'today' : '' }))));
+  };
+  draw(); pop('calendar', by, box);
+}
+
+// ---- lock screen and all windows at once ----
+function lock() {
+  if (root.querySelector('.olock')) return; unpop(); menu(false); for (const w of wins.values()) { w.flush?.(); tell(w, 'sic', { type: 'pause' }); }
+  const t = el('b'), d = el('span'), box = el('div', { className: 'olock', tabIndex: 0 }, t, d, el('p', { textContent: 'Click or press any key' })), show = () => { const n = new Date(); t.textContent = n.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); d.textContent = n.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); }, every = setInterval(show, 1000); show();
+  box.setAttribute('aria-label', 'Locked. Press any key to go back.'); box.style.background = root.querySelector('.owall').style.background; const open = () => { clearInterval(every); box.onpointerdown = box.onkeydown = null; rest.forEach(e => e.inert = false); if (still()) box.remove(); else box.animate({ transform: ['none', 'translateY(-100%)'] }, { duration: 420, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'both' }).onfinish = () => box.remove(); if (front) keyboard(front); };
+  const rest = [...root.children]; rest.forEach(e => e.inert = true); box.onpointerdown = open; box.onkeydown = e => { e.preventDefault(); e.stopPropagation(); open(); }; root.append(box); box.focus(); if (!still()) box.animate({ opacity: [0, 1] }, { duration: 250 });
+}
+let overview = false;
+function viewAll() {
+  if (overview) return leaveView(); const all = [...wins.values()]; if (!all.length) return; unpop(); menu(false); overview = true; root.classList.add('oview2'); const W = innerWidth, H = innerHeight - BAR, cols = Math.ceil(Math.sqrt(all.length * W / H * .8)), rows = Math.ceil(all.length / cols), cw = (W - 40) / cols, ch = (H - 40) / rows;
+  all.forEach((w, i) => {
+    const hid = w.min; w.box.hidden = false; const b = w.box, k = Math.min((cw - 24) / b.offsetWidth, (ch - 24) / b.offsetHeight, 1), row = i / cols | 0, inRow = row === rows - 1 ? all.length - row * cols : cols, x = 20 + (W - 40 - inRow * cw) / 2 + (i % cols + .5) * cw - b.offsetWidth / 2, y = 20 + (row + .5) * ch - b.offsetHeight / 2, to = { opacity: 1, transform: `translate(${x - b.offsetLeft}px,${y - b.offsetTop}px) scale(${k})` };
+    const from = hid ? docked(w) : { opacity: 1, transform: getComputedStyle(b).transform }; w.anim?.cancel(); w.view = to; w.anim = b.animate([from, to], { duration: still() ? 0 : 360, easing: OUT, fill: 'both' });
+  });
+}
+function leaveView(pick) {
+  overview = false; root.classList.remove('oview2'); if (pick) pick.min = false;
+  for (const w of wins.values()) { const from = w.view || REST; w.view = null; if (w.min) anim(w, [from, docked(w)], 240, IN, () => { w.box.hidden = true; }); else anim(w, [from, REST], 320, OUT); } if (pick) { focus(pick); keyboard(pick); }
+}
+const bareDesk = () => { if (overview) leaveView(); const open = [...wins.values()].filter(w => !w.min); if (open.length) { shown = open; open.forEach(minimize); } else { shown.filter(w => wins.get(w.app) === w).forEach(focus); shown = []; } }; let shown = [];
+
+const KEYS = [['Ctrl + K', 'Start menu and search'], ['Alt + Shift + ← or →', 'Fill half of the screen'], ['Alt + Shift + ↑ or ↓', 'Maximize, or shrink and minimize'], ['Alt + Shift + Tab key ( ` )', 'Next window'], ['Alt + Shift + A', 'See all windows'], ['Alt + Shift + D', 'Show the desktop'], ['Alt + Shift + X', 'Close the window'], ['Alt + Shift + L', 'Lock']]; KEYS[3][0] = 'Alt + Shift + `';
 const keys = e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' || e.key === '/' && !e.target.closest?.('input,textarea,select,dialog')) { if (document.querySelector('dialog[open]')) return; e.preventDefault(); e.stopImmediatePropagation(); menu(!opened()); }
-  else if (e.key === 'Escape' && opened()) { menu(false); $('ostart').focus(); }
+  if (!root || document.querySelector('dialog[open]') || root.querySelector('.olock') || document.getElementById('world')) return; const own = e.view === window, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' || own && e.key === '/' && !e.target.closest?.('input,textarea,select')) { stop(); if (!own) window.focus(); return menu(!opened()); }
+  if (e.key === 'Escape' && own) { if (popped) { stop(); const by = popped.by; unpop(); return by?.focus(); } if (opened()) { menu(false); return $('ostart').focus(); } if (overview) return leaveView(); }
+  if (e.altKey && e.shiftKey) {
+    const w = front, act = { ArrowLeft: () => w && snapTo(w, 'left'), ArrowRight: () => w && snapTo(w, 'right'), ArrowUp: () => w && !w.max && toggle(w), ArrowDown: () => w && (w.max ? toggle(w) : w.free ? glide(w, () => { loose(w); place(w); }) : minimize(w)), KeyA: viewAll, KeyD: bareDesk, KeyL: lock, KeyX: () => w && close(w), Backquote: () => { const l = [...wins.values()]; if (l.length) { const n = l[(l.indexOf(front) + 1) % l.length]; focus(n); keyboard(n); } } }[e.code]; if (act) { stop(); if (!e.repeat) act(); } return;
+  }
+  if (own && front?.key && (document.activeElement === document.body || front.box.contains(document.activeElement))) front.key(e);
 };
-const fit = () => { for (const w of wins.values()) place(w); };
+const fit = () => { if (overview) leaveView(); for (const w of wins.values()) { place(w); } icons(); };
+
+// ---- icons on the desktop ---- They can be dragged to any free place in the grid.
+const CELL = [92, 92];
+function icons() {
+  if (!root) return; const box = desk.querySelector('.oicons'), rows = Math.max(1, box.clientHeight / CELL[1] | 0), cols = Math.max(1, box.clientWidth / CELL[0] | 0), saved = spots().icons || {}, taken = new Set(), at = {}, all = [...box.children];
+  const free = () => { for (let c = 0; ; c++) for (let r = 0; r < rows; r++) if (!taken.has(`${c},${r}`)) return [c, r]; };
+  for (const b of all) { const p = saved[b.dataset.icon]; if (Array.isArray(p) && p[0] < cols && p[1] < rows && p[0] >= 0 && p[1] >= 0 && !taken.has(p.join())) { at[b.dataset.icon] = p; taken.add(p.join()); } }
+  for (const b of all) { const k = b.dataset.icon; if (!at[k]) { at[k] = free(); taken.add(at[k].join()); } b.style.left = `${at[k][0] * CELL[0]}px`; b.style.top = `${at[k][1] * CELL[1]}px`; b.cell = at[k]; }
+}
+function shortcut(k, name, sign, run, more) {
+  const b = btn('oshort', `Open ${name}`, () => { if (!moved) run(); }, sign, el('span', { textContent: name })); b.dataset.icon = k; let g = null, moved = false;
+  b.onpointerdown = e => { moved = false; if (!e.button) { g = { x: e.clientX, y: e.clientY }; b.setPointerCapture(e.pointerId); } };
+  b.onpointermove = e => { if (!g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; if (!moved && Math.hypot(dx, dy) < (e.pointerType === 'mouse' ? 6 : 14)) return; moved = true; b.classList.add('lift'); b.style.transform = `translate(${dx}px,${dy}px)`; };
+  b.onpointerup = b.onpointercancel = e => {
+    if (!g) return; const d = [e.clientX - g.x, e.clientY - g.y]; g = null; if (!moved) return; const a = b.getBoundingClientRect(), box = desk.querySelector('.oicons'), to = [Math.round((b.offsetLeft + d[0]) / CELL[0]), Math.round((b.offsetTop + d[1]) / CELL[1])], all = [...box.children], other = all.find(o => o !== b && o.cell.join() === to.join()), old = b.cell;
+    if (to[0] >= 0 && to[1] >= 0 && to[0] < (box.clientWidth / CELL[0] | 0) && to[1] < (box.clientHeight / CELL[1] | 0)) { const now = Object.fromEntries(all.map(o => [o.dataset.icon, o.cell])); now[k] = to; if (other) now[other.dataset.icon] = old; spots({ icons: now }); } // on top of another one: they swap
+    b.classList.remove('lift'); b.style.transform = ''; icons(); const z = b.getBoundingClientRect(); if (!still()) b.animate({ transform: [`translate(${a.x - z.x}px,${a.y - z.y}px)`, 'none'] }, { duration: 240, easing: OUT });
+  };
+  b.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); ctx(e.clientX, e.clientY, more()); }; return b;
+}
+// What the apps in js/osapps.js can use.
+const OS = { APPS, WALLS, KEYS, wins, icon, look, setLook, openApp: (...a) => openApp(...a), close: k => { const w = wins.get(k); if (w) close(w); }, ctx, ask, lock, games: gameNames, front: () => front, since: () => began, tidy: () => { spots({ icons: {} }); icons(); } };
+const flush = () => { for (const w of wins.values()) w.flush?.(); };
 // Clicking in a frame doesn't reach this page, so it's noticed by where the keyboard went.
 const watch = () => { const f = document.activeElement; if (f === active) return; active = f; if (f?.tagName === 'IFRAME') for (const w of wins.values()) if (w.frame === f && !w.min) focus(w); };
-const keyboard = w => { if (w === front && !opened()) { w.frame.focus(); active = document.activeElement; } }; // so a game can be played right away
+const keyboard = w => { if (w === front && !opened() && !popped) { (w.first || w.frame || w.body).focus?.({ preventScroll: true }); active = document.activeElement; } }; // so a game can be played right away
 
 export function startOS({ exit, windows } = {}) {
-  if (root) return; onexit = exit; top = 1;
-  desk = el('div', { className: 'odesk' }); time = el('span'); start = el('div', { id: 'omenu', hidden: true }); dock = el('div', { className: 'odock' });
-  const four = el('i', { className: 'ofour' }, el('b'), el('b'), el('b'), el('b')), go = btn('otask', 'Start', () => menu(!opened()), four); go.id = 'ostart'; go.setAttribute('aria-expanded', 'false');
-  dock.append(go, ...Object.keys(APPS).map(k => { const b = btn('otask', APPS[k][0], () => { const w = wins.get(k); if (w && w === front) minimize(w); else openApp(k); }, icon(k)); b.dataset.app = k; return b; }));
-  start.append(el('input', { type: 'search', placeholder: 'Search for apps and games', autocomplete: 'off', oninput: e => fill(e.target.value), onkeydown: e => { if (e.key === 'Enter') start.querySelector('.orow')?.click(); } }), el('div', { className: 'olist' }), el('div', { className: 'ofoot' }, el('span', { textContent: store.get('account', null)?.user || 'Guest' }), btn('btn', 'Leave Test OS', stopOS, '⏻ Leave Test OS')));
-  start.querySelector('input').setAttribute('aria-label', 'Search for apps and games');
-  desk.append(el('div', { className: 'oicons' }, ...Object.keys(APPS).map(k => btn('oshort', `Open ${APPS[k][0]}`, () => openApp(k), icon(k), el('span', { textContent: APPS[k][0] })))));
-  root = el('div', { id: 'os' }, desk, start, el('div', { className: 'obar' }, dock, btn('otime', 'Show the desktop', () => { for (const w of [...wins.values()]) if (!w.min) minimize(w); }, time)));
-  desk.addEventListener('pointerdown', e => { if (e.target === desk || e.target.className === 'oicons') focus(null); });
-  document.body.append(root); document.body.classList.add('os'); if (document.activeElement !== document.body) document.activeElement?.blur();
-  if (!windows) { const b = el('div', { className: 'oboot' }, four.cloneNode(true), el('div', { className: 'ospin' }), el('p', { textContent: 'Test OS' })); root.append(b); setTimeout(() => b.classList.add('gone'), 1300); setTimeout(() => b.remove(), 1800); }
-  if (!windows && !still()) desk.animate([{ transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 900, delay: 1250, easing: OUT, fill: 'backwards' });
-  tick(); ticking = [setInterval(tick, 1000), setInterval(watch, 250)]; addEventListener('keydown', keys, true); addEventListener('resize', fit); tasks(); window.sicOpen = openApp;
-  for (const at of windows || []) openApp(at.app, { at });
+  if (root) return; onexit = exit; top = 1; began = performance.now(); overview = false; shown = [];
+  desk = el('div', { className: 'odesk' }); time = el('span'); quick = el('span'); start = el('div', { id: 'omenu', hidden: true }); dock = el('div', { className: 'odock' });
+  const four = el('i', { className: 'ofour' }, el('b'), el('b'), el('b'), el('b')), go = btn('otask', 'Start', () => { unpop(); menu(!opened()); }, four), clock = btn('otime', 'Calendar', () => calendar(clock), time), sets = btn('otime oset', 'Quick settings', () => quicks(sets), quick); go.id = 'ostart'; go.setAttribute('aria-expanded', 'false');
+  dock.append(go, btn('otask', 'See all windows', viewAll, el('i', { className: 'oboth' })));
+  start.append(el('input', { type: 'search', placeholder: 'Search for apps, files and games', autocomplete: 'off', oninput: e => fill(e.target.value), onkeydown: e => { if (e.key === 'Enter') start.querySelector('.orow')?.click(); } }), el('div', { className: 'olist' }), el('div', { className: 'ofoot' }, el('span', { textContent: store.get('account', null)?.user || 'Guest' }), btn('btn', 'Lock', lock, '🔒 Lock'), btn('btn', 'Leave Test OS', stopOS, '⏻ Leave Test OS')));
+  start.querySelector('input').setAttribute('aria-label', 'Search for apps, files and games');
+  const bin = el('i', { className: 'oicon', textContent: '🗑️' }); bin.style.background = 'linear-gradient(145deg,#eef2f7,#9fb0c6)';
+  desk.append(el('div', { className: 'oicons' }, ...Object.keys(APPS).map(k => shortcut(k, APPS[k][0], icon(k), () => openApp(k), () => appMenu(k))), shortcut('bin', 'Recycle bin', bin, () => openApp('files', { show: 'bin' }), () => [['Open', () => openApp('files', { show: 'bin' })]])));
+  root = el('div', { id: 'os' }, el('div', { className: 'owall' }), desk, start, el('div', { className: 'obar' }, dock, el('div', { className: 'otray' }, sets, clock, btn('oshow', 'Show the desktop', bareDesk))), el('div', { className: 'onight', hidden: true }), el('div', { className: 'odim' }));
+  root.addEventListener('pointerdown', e => { if (popped && !popped.box.contains(e.target) && !popped.by?.contains(e.target)) unpop(); }, true);
+  desk.addEventListener('pointerdown', e => { if (e.target === desk || e.target.className === 'oicons') { if (overview) leaveView(); focus(null); } });
+  desk.addEventListener('contextmenu', e => { if (e.target !== desk && e.target.className !== 'oicons') return; e.preventDefault(); ctx(e.clientX, e.clientY, [['New note', () => openApp('notepad', { file: '' })], ['New drawing', () => openApp('paint', { file: '' })], null, ['Next wallpaper', () => { const k = Object.keys(WALLS); setLook({ wall: k[(k.indexOf(look().wall) + 1) % k.length] }); }], ['Put icons in order', OS.tidy], ['Personalize', () => openApp('personalize')], null, ['Task Manager', () => openApp('manager')], ['Terminal', () => openApp('terminal')]]); });
+  document.body.append(root); document.body.classList.add('os'); if (document.activeElement !== document.body) document.activeElement?.blur(); dress(); icons();
+  if (!windows) { const b = el('div', { className: 'oboot' }, four.cloneNode(true), el('div', { className: 'ospin' }), el('p', { textContent: 'Test OS' })); root.append(b); setTimeout(() => b.classList.add('gone'), 1300); setTimeout(() => b.remove(), 1800); if (!still()) desk.animate([{ transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 900, delay: 1250, easing: OUT, fill: 'backwards' }); }
+  ticking = [setInterval(tick, 1000), setInterval(watch, 250)]; addEventListener('keydown', keys, true); addEventListener('resize', fit); addEventListener('pagehide', flush); addEventListener('os-files', wallGone); window.sicOpen = openApp;
+  navigator.getBattery?.().then(b => { power = b; tick(); }).catch(() => {});
+  const open = windows || look().again && spots().open || []; for (const at of Array.isArray(open) ? open : []) if (APPS[at?.app]) openApp(at.app, { at });
 }
+const wallGone = () => { if (String(look().wall).startsWith('pic:')) dress(); }; // that picture was changed or deleted
 export function stopOS() {
-  if (!root) return; for (const w of wins.values()) w.stop?.(); wins.clear(); front = null; clearTimeout(shut); shut = 0; ticking.forEach(clearInterval); removeEventListener('keydown', keys, true); removeEventListener('resize', fit); const old = root; root = null; old.inert = true; old.id = 'osout'; old.classList.add('osbye'); for (const f of old.querySelectorAll('iframe')) f.remove(); setTimeout(() => old.remove(), still() ? 0 : 300); document.body.classList.remove('os'); delete window.sicOpen; onexit?.();
+  if (!root) return; flush(); clearTimeout(saving); spots({ open: look().again ? packed() : [] }); unpop(); popped = null; for (const w of wins.values()) w.stop?.(); wins.clear(); removeEventListener('pagehide', flush); removeEventListener('os-files', wallGone); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); front = null; clearTimeout(shut); shut = 0; ticking.forEach(clearInterval); removeEventListener('keydown', keys, true); removeEventListener('resize', fit); const old = root; root = null; old.inert = true; old.id = 'osout'; old.classList.add('osbye'); for (const f of old.querySelectorAll('iframe')) f.remove(); setTimeout(() => old.remove(), still() ? 0 : 300); document.body.classList.remove('os'); delete window.sicOpen; onexit?.();
 }
 // The owner refreshed everyone: the same windows open again, each where it was.
 addEventListener('sic-keep', e => {
   if (!root) return;
-  e.detail.os = [...wins.values()].sort((a, b) => a.box.style.zIndex - b.box.style.zIndex).map(w => {
-    const f = inside(w), keep = {}; if (f) { keep.y = f.scrollY; tell(w, 'sic-keep', keep); try { sessionStorage.setItem(`sic_back_${w.app}`, JSON.stringify(keep)); } catch {} }
-    return { app: w.app, x: w.x, y: w.y, w: w.w, h: w.h, max: w.max, minned: w.min, url: w.keep?.() };
-  });
+flush(); for (const w of wins.values()) { const f = inside(w), keep = {}; if (f) { keep.y = f.scrollY; tell(w, 'sic-keep', keep); try { sessionStorage.setItem(`sic_back_${w.app}`, JSON.stringify(keep)); } catch {} } } e.detail.os = packed();
 });
