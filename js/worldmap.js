@@ -61,8 +61,18 @@ export function drop(b) { if (b.ground && b.on && !b.on.ground) { b.y += 2; b.gr
 // Back to the last checkpoint, or the start of the obby, or the plaza.
 export function respawn(b, t) { [b.x, b.y] = b.back || START(); b.vx = b.vy = b.dashing = b.fly = b.lock = b.wall = 0; b.ground = false; b.on = null; b.jumps = 1; b.dash = true; b.fell.clear(); b.safe = t + .6; }
 
+// On to the next checkpoint without earning it. The run goes on, but without a time. Returns which one, or 0 if there isn't one.
+export function skip(b, t) {
+  const o = OBBIES[b.run?.o], p = o && o.route[o.at[b.run.cp]]; if (!p) return 0;
+  b.run.cp = p.cp; b.run.odd = true; b.back = [p.x + p.w / 2, p.y - 1]; respawn(b, t); return p.cp;
+}
+
 // One 60th of a second. keys: a set with 'left' and 'right'; set: the mode the owner picked; t: seconds. Returns what happened, like [['coin'], ['die']].
 export function step(b, keys, set, t) {
+  if (b.free) { // flying: through everything, and nothing hurts
+    const go = (a, z) => ((keys.has(a) ? 1 : 0) - (z.some(k => keys.has(k)) ? 1 : 0)) * 640, vx = go('right', ['left']), vy = -go('jump', ['drop', 'dash']); if (vx) b.face = Math.sign(vx);
+    b.vx += (vx - b.vx) * .18; b.vy += (vy - b.vy) * .18; b.x = Math.max(30, Math.min(W - 30, b.x + b.vx * TICK)); b.y = Math.max(-300, Math.min(FLOOR, b.y + b.vy * TICK)); b.ground = false; b.on = null; b.jumps = 1; b.run = null; return [];
+  }
   const out = [], size = 44 * (set.size || 1), half = size / 2, wide = half * .8; let dir = set.frozen ? 0 : (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
   for (const [p, at] of b.fell) if (t - at > 3) b.fell.delete(p);
   if (b.on && b.ground) { const [x1, y1] = spot(b.on, t), [x0, y0] = spot(b.on, t - TICK); b.x += x1 - x0; b.y += y1 - y0; if (b.on.belt) b.x += b.on.belt * TICK; } // carried along
@@ -97,12 +107,12 @@ export function step(b, keys, set, t) {
   if (dead) { respawn(b, t); out.push(['die']); return out; }
   for (const p of PORTALS) if (b.ground && Math.abs(b.y - p.y) < 2 && Math.abs(b.x - p.x) < 20) { [b.x, b.y] = p.to; b.vx = b.vy = 0; b.run = b.back = null; out.push(['portal']); return out; }
   // start gates, checkpoints and finishes
-  const normal = !Object.keys(set).length; if (b.run && !normal) b.run.odd = true; // times only count when the owner hasn't changed the world
+  const normal = set.troll || !Object.keys(set).length; if (b.run && !normal) b.run.odd = true; // times only count when the owner hasn't changed the world
   OBBIES.forEach((o, i) => { const [gx, gy] = o.gate; if (Math.abs(b.x - gx) < 34 && Math.abs(b.y - gy) < 60) { if (b.run?.o !== i || b.run.cp) out.push(['gate', i]); b.run = { o: i, t0: t, cp: 0, odd: !normal }; b.back = [gx, gy - 1]; } });
   const p = b.on; if (b.ground && p?.obby !== undefined) {
     const mid = [p.x + p.w / 2, p.y - 1];
-    if (p.cp && (!b.run || b.run.o !== p.obby || b.run.cp < p.cp) && (b.back?.[0] !== mid[0] || b.back[1] !== mid[1])) { b.back = mid; if (b.run?.o === p.obby) { if (p.cp !== b.run.cp + 1) b.run.odd = true; b.run.cp = p.cp; } out.push(['checkpoint', p.cp, OBBIES[p.obby].at.length]); }
-    if (p.finish && b.run?.o === p.obby) { out.push(['finish', p.obby, t - b.run.t0, !b.run.odd && b.run.cp === OBBIES[p.obby].at.length]); b.run = null; }
+    if (p.cp && (!b.run || b.run.o !== p.obby || b.run.cp < p.cp) && (b.back?.[0] !== mid[0] || b.back[1] !== mid[1])) { b.back = mid; if (b.run?.o === p.obby) { b.run.cp = p.cp; } out.push(['checkpoint', p.cp, OBBIES[p.obby].at.length]); }
+    if (p.finish && b.run?.o === p.obby) { out.push(['finish', p.obby, t - b.run.t0, !b.run.odd]); b.run = null; }
   }
   for (const c of COINS) if (Math.abs(c.x - b.x) < half + 12 && c.y > b.y - size - 12 && c.y < b.y + 12 && !(t - b.coins.get(c) < COIN_BACK)) { b.coins.set(c, t); out.push(['coin']); }
   return out;

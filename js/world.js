@@ -5,22 +5,25 @@ import { $, el, store, emit, calm } from './util.js';
 import { realName } from './people.js';
 import { KINDS, kindOf, picOf } from './looks.js';
 import * as M from './worldmap.js';
-import { person, scenery } from './worldart.js';
+import { person, scenery, watchAt } from './worldart.js';
 const { W, H, FLOOR, TICK } = M;
 
 const NOTE = 100, SPOTS = ['👋', '😂', '😎', '😡', '❤️', 'GG'];
 const OB = M.OBBIES, fair = v => Number.isFinite(v) && v > 3 && v < 3600, clockText = v => `${Math.floor(v / 60)}:${(v % 60).toFixed(1).padStart(4, '0')}`;
+const CHANNEL = 'https://www.youtube.com/@Nguyen_playz_official', SLAP = 3000, REC = 20; // REC: how often a second a run is written down
+const JOKES = { fling: ['Fling', 0], spin: ['Spin', 6], flip: ['Upside down', 8], swap: ['Backwards keys', 8], freeze: ['Freeze', 5], tiny: ['Tiny', 15], giant: ['Giant', 15], chicken: ['Chicken', 15], fakeban: ['Fake ban', 5] };
 const MODES = { normal: {}, moon: { g: .35, jump: .85 }, speed: { run: 2.2 }, tiny: { size: .5 }, giant: { size: 2.2, jump: 1.15 }, freeze: { frozen: true } };
 const NAMES = { normal: '', moon: 'Moon gravity', speed: 'Super speed', tiny: 'Everyone is tiny', giant: 'Everyone is giant', freeze: 'Everyone is frozen' };
 
-// { rt, me, color, who(ids), note, onleave, powers } come from global.js.
+// { rt, me, color, who(ids), onleave, powers, call(name, args), role(), ban(player) } come from global.js.
 export function openWorld(o) {
   const players = new Map(), unknown = new Set(), keys = new Set(), c = el('canvas'), x = c.getContext('2d'), top = el('div', { className: 'wtop' }), info = el('p', { className: 'winfo' });
   const button = (label, name, key) => { const b = el('button', { type: 'button', className: 'btn', textContent: label }); b.setAttribute('aria-label', name); const off = () => { keys.delete(key); b.classList.remove('down'); }; b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); b.classList.add('down'); press(key); }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = off; b.oncontextmenu = e => e.preventDefault(); return b; };
   const pads = el('div', { className: 'wpads' }, el('div', {}, button('◀', 'Left', 'left'), button('▶', 'Right', 'right')), el('div', {}, button('»', 'Dash', 'dash'), button('▲', 'Jump', 'jump')));
   const tool = (text, name, f) => { const b = el('button', { type: 'button', className: 'btn', textContent: text, title: name, onclick: () => { f(); box.focus(); } }); b.setAttribute('aria-label', name); return b; };
   const faces = el('div', { className: 'wfaces', hidden: true }, ...SPOTS.map((t, i) => tool(t, `Show ${t}`, () => { faces.hidden = true; emote(i); })));
-  const tools = el('div', { className: 'wtools' }, faces, el('div', {}, tool('😀', 'Emotes (1 to 6)', () => faces.hidden = !faces.hidden), tool('↺', 'Back to the checkpoint (R)', () => again()), tool('⌂', 'Back to the plaza (H)', () => home())));
+  const hand = tool('✋', 'Slap (Q)', () => slap());
+  const tools = el('div', { className: 'wtools' }, faces, el('div', {}, tool('😀', 'Emotes (1 to 6)', () => faces.hidden = !faces.hidden), hand, tool('↺', 'Back to the checkpoint (R)', () => again()), tool('⏭', 'Skip to the next checkpoint, without a time (N)', () => ahead1()), tool('⌂', 'Back to the plaza (H)', () => home()), tool('▶', 'Watch the best runs (P)', () => pickRun()), ...(o.powers ? [tool('🛠', 'Fly, invisible, trolls and bans', () => staff())] : [])));
   const box = el('div', { id: 'world', tabIndex: -1 }, c, top, tools, pads); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '2D world');
   const parts = ['plog', 'pstate', 'pform'].map($), homes = parts.map(p => { const mark = document.createComment(''); p.before(mark); return mark; }); // the real chat moves in here and goes back after
   // The chat can be folded away. New messages still pop up over people's heads, and the button counts them.
@@ -35,47 +38,119 @@ export function openWorld(o) {
 
   // ---- controls ----
   const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', Shift: 'dash', x: 'dash', ArrowDown: 'drop', s: 'drop' }, key = e => KEY[e.key] || KEY[e.key.toLowerCase()];
+  const joked = k => me.joke?.k === k && performance.now() < me.joke.end, rules = () => joked('freeze') ? { ...set, frozen: true, troll: true } : set;
   function press(k) {
-    if (!keys.has(k)) { if (k === 'jump') { if (M.jump(me, set)) puff(me.x, me.y, '#ffffff', 5); } else if (k === 'dash') { if (M.dash(me, set)) puff(me.x, me.y - size() / 2, o.color(o.me), 8); } else if (k === 'drop') M.drop(me); } keys.add(k);
+    if (show) return stopShow(); if (!keys.has(k) && !me.free) { if (k === 'jump') { if (M.jump(me, rules())) puff(me.x, me.y, '#ffffff', 5); } else if (k === 'dash') { if (M.dash(me, rules())) puff(me.x, me.y - size() / 2, o.color(o.me), 8); } else if (k === 'drop') M.drop(me); } keys.add(k);
   }
   const say2 = (t, col = '#ffd95a') => news = { t, col, end: performance.now() + 3200 };
-  function again() { if (set.frozen) return; M.respawn(me, o.now() / 1000); if (me.run && !me.run.cp) me.run = null; cam = null; }
-  function home() { if (set.frozen) return; me.back = me.run = null; again(); }
-  function emote(i) { const now = Date.now(); if (now - waved < 1000) return; waved = now; me.mood = { t: SPOTS[i], end: performance.now() + 2500 }; if (live) chan.send({ type: 'broadcast', event: 'em', payload: { u: o.me, e: i } }); }
+  function again() { if (show) return stopShow(); if (rules().frozen) return; M.respawn(me, o.now() / 1000); if (me.run && !me.run.cp) me.run = null; cam = null; }
+  function home() { if (show) return stopShow(); if (rules().frozen) return; me.back = me.run = null; again(); }
+  function ahead1() { // skip a checkpoint
+    if (show) return stopShow(); if (rules().frozen) return; if (!me.run) return say2('Go through an obby\'s gate first. Then you can skip checkpoints.');
+    const n = M.skip(me, o.now() / 1000); cam = null; say2(n ? `Skipped to checkpoint ${n}. This run won't get a time.` : 'That was the last checkpoint. Go for the finish!', n ? '#93eaae' : '#ffd95a');
+  }
+  const cast = (event, payload) => { if (live && !hidden) chan.send({ type: 'broadcast', event, payload: { u: o.me, ...payload } }); };
+
+  // ---- the slap hand ---- comes with the YouTube channel. The site can't see who really subscribed, so it takes people's word for it.
+  let slapped = 0, hidden = false;
+  function slap() {
+    if (show) return stopShow(); if (!store.get('slap', false)) return promo(); const now = Date.now(); if (now - slapped < SLAP || rules().frozen) return; slapped = now; hand.classList.remove('cool'); void hand.offsetWidth; hand.classList.add('cool'); setTimeout(() => hand.classList.remove('cool'), SLAP);
+    const near = [...players.values()].filter(p => p !== me && Math.abs(p.x - me.x) < size() * 2.6 && Math.abs(p.y - me.y) < size() * 1.6).sort((a, b) => Math.abs(a.x - me.x) - Math.abs(b.x - me.x))[0], f = near ? Math.sign(near.x - me.x) || me.face : me.face;
+    me.face = f; me.slap = { at: performance.now(), f }; if (near) puff(near.x, near.y - size() / 2, '#ffd95a', 10); cast('slap', { f, to: near?.u || null });
+  }
+  function promo() {
+    if (box.querySelector('.wpromo')) return; const bye = () => { d.remove(); box.focus(); }, main = el('a', { className: 'btn main', href: `${CHANNEL}?sub_confirmation=1`, target: '_blank', rel: 'noopener', textContent: 'Subscribe on YouTube' }), done = el('button', { type: 'button', className: 'btn main', textContent: 'I subscribed', hidden: true, onclick: () => { store.set('slap', true); lock(); bye(); say2(touch ? 'You got the slap hand! Tap ✋ next to someone.' : 'You got the slap hand! Press Q next to someone.'); } });
+    main.onclick = () => setTimeout(() => { main.classList.remove('main'); main.textContent = 'Open it again'; done.hidden = false; }, 3000);
+    const d = el('div', { className: 'wpromo' }, el('span', { className: 'big', textContent: '✋' }), el('h2', { textContent: 'Get a free slap hand' }), el('p', { textContent: 'Subscribe to @Nguyen_playz_official on YouTube, then come back here and slap people.' }), el('div', { className: 'bar' }, main, done, el('button', { type: 'button', className: 'btn', textContent: 'Not now', onclick: bye }))); d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Free slap hand'); box.append(d);
+  }
+  const lock = () => hand.classList.toggle('locked', !store.get('slap', false));
+
+  // ---- watching the best run ---- the world is shown as it was then, so moving platforms are where they were
+  let show = null, tops = OB.map(() => []), mine = {}, rec = null, asking = false;
+  async function runs() { try { const r = await o.call('runs', {}); if (!open) return; mine = r.mine; tops = OB.map((_, i) => r.list.filter(x => x.o === i && fair(x.t))); for (const x of r.list) known.set(x.u, realName(x.n) ? x.n : 'Someone'); board(); } catch {} }
+  async function watch(i) {
+    if (asking) return; if (!tops[i]?.length) return say2(`Nobody has a recorded run of ${OB[i].name} yet. Be the first!`, OB[i].color); asking = true;
+    try { const r = await o.call('run', { p_o: i }); if (!open || !Array.isArray(r.path) || r.path.length < 4) return; still(); me.run = null; show = { o: i, path: r.path, t0: r.t0, t: r.t, began: performance.now(), body: { ...M.newBody(r.path[0], r.path[1]), u: r.u, n: realName(r.n) ? r.n : 'Someone', look: r.s } }; cam = null; news = null; }
+    catch { say2('Couldn\'t load that run. Try again.'); } finally { asking = false; }
+  }
+  function stopShow() { show = null; cam = null; still(); }
+  function pickRun() {
+    if (show) return stopShow(); const d = el('dialog', { className: 'sure' }); d.append(el('h2', { textContent: 'Watch the best runs' }), el('div', { className: 'wlist' }, ...OB.map((b, i) => { const r = tops[i][0], q = el('button', { type: 'button', className: 'btn', disabled: !r, onclick: () => { d.close(); watch(i); } }, el('b', { textContent: `▶ ${b.name}` }), el('span', { textContent: r ? `${known.get(r.u)}, ${clockText(r.t)}` : 'No recorded run yet' })); q.style.setProperty('--c', b.color); return q; })), el('div', { className: 'bar' }, el('button', { type: 'button', className: 'btn', textContent: 'Close', onclick: () => d.close() }))); d.onclose = () => { d.remove(); box.focus(); }; document.body.append(d); d.showModal();
+  }
+  function replayShow(now) {
+    const b = show.body, at = Math.max(0, now - show.began) / 1000 * REC, i = Math.floor(at) * 2, p = show.path, x0 = b.x; if (i + 3 >= p.length) { [b.x, b.y] = p.slice(-2); if (at * 2 > p.length + REC * 4) { const n = b.n, k = show.o; stopShow(); say2(`That was ${n} on ${OB[k].name}. Your turn!`, OB[k].color); } return; }
+    const far = Math.abs(p[i + 2] - p[i]) > 130 || Math.abs(p[i + 3] - p[i + 1]) > 130, k = far ? 0 : at % 1; b.x = p[i] + (p[i + 2] - p[i]) * k; b.y = p[i + 1] + (p[i + 3] - p[i + 1]) * k; b.vx = far ? 0 : (p[i + 2] - p[i]) * REC; if (Math.abs(b.x - x0) > .3) b.face = Math.sign(b.x - x0);
+  }
+
+  // ---- moderators and the owner ----
+  const boss = () => o.role() === 'owner', free = v => { me.free = v; me.vx = me.vy = 0; me.run = null; pads.querySelector('[aria-label=Dash],[aria-label=Down]').textContent = v ? '▼' : '»'; say2(v ? `Flying. ${touch ? '▲ is up, ▼ is down.' : 'W is up, S is down. F stops.'}` : 'Not flying anymore.'); };
+  const vanish = v => { hidden = v; batch = []; me.l = null; if (live) { if (v) chan.untrack(); else { chan.track(best.some(Boolean) ? { b: best } : {}); hello(100); } } say2(v ? 'You\'re invisible. Only you can see yourself in here.' : 'Everyone can see you again.'); count(); };
+  function ban(p) {
+    if (p.role === 'owner') return say2('Nobody can ban the owner.'); if (p.role === 'mod' && !boss()) return say2('Only the owner can ban moderators.'); still(); o.ban({ u: p.u, n: p.n });
+  }
+  function staff(p) {
+    if (!o.powers) return; if (show) stopShow(); still(); const d = el('dialog', { className: 'sure wstaff' }), said = el('p', { className: 'muted' }), sel = el('select', { ariaLabel: 'Player' }), ok = q => q !== me && (boss() || !q.role), list = [...players.values()].filter(ok); said.setAttribute('role', 'status');
+    const flip = (text, on, f) => { const b = el('button', { type: 'button', className: 'btn', textContent: text, onclick: () => { f(b.getAttribute('aria-pressed') !== 'true'); b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); } }); b.setAttribute('aria-pressed', !!on); return b; };
+    sel.append(...(boss() ? [el('option', { value: '', textContent: 'Everyone else' })] : []), ...list.map(q => el('option', { value: q.u, textContent: q.n }))); if (p && ok(p)) sel.value = p.u; else if (p) said.textContent = p.role === 'owner' ? 'You can\'t do that to the owner.' : 'Only the owner can do that to moderators.';
+    const kick = el('button', { type: 'button', className: 'btn', textContent: 'Ban this player', onclick: () => { const q = players.get(sel.value); if (!q) return said.textContent = 'Pick one player first.'; d.close(); ban(q); } });
+    const jokes = Object.entries(JOKES).map(([k, [t]]) => el('button', { type: 'button', className: 'btn', textContent: t, disabled: !sel.options.length, onclick: async () => { try { await o.call('troll', { p_do: k, p_who: sel.value || null }); said.textContent = `${t}: done to ${sel.selectedOptions[0].textContent}.`; } catch (e) { said.textContent = { wait: 'Wait a second between trolls.', denied: 'You can\'t do that to them.' }[e.code] || 'That didn\'t work. Try again.'; } } }));
+    d.append(el('h2', { textContent: boss() ? 'Owner tools' : 'Moderator tools' }), el('div', { className: 'acts' }, flip('Fly (F)', me.free, free), flip('Invisible (V)', hidden, vanish)), el('div', { className: 'setting' }, el('span', { textContent: 'Troll' }), sel), el('div', { className: 'acts' }, ...jokes), el('p', { className: 'muted', textContent: `${touch ? 'Hold your finger on a player' : 'Right-click a player'} to pick them. Ctrl+click a player to ban them.` }), said, el('div', { className: 'bar' }, el('button', { type: 'button', className: 'btn main', textContent: 'Close', onclick: () => d.close() }), kick)); d.onclose = () => { d.remove(); box.focus(); }; document.body.append(d); d.showModal();
+  }
+  function joke(p, k, by) {
+    if (!JOKES[k]) return; p.joke = { k, end: performance.now() + JOKES[k][1] * 1000 }; if (p !== me) return; const n = players.get(by)?.n; say2(`${n && n !== '…' ? n : 'Someone'} trolled you: ${JOKES[k][0]}!`, '#ff9ab3');
+    if (k === 'fling') { me.joke = null; me.vy = -1300; me.vx = (Math.random() < .5 ? -1 : 1) * 700; me.fly = .8; me.ground = false; me.on = null; me.jumps = 1; if (me.run) me.run.odd = true; }
+    if (k === 'flip' && still3) me.joke.k = 'swap'; else if (k === 'flip') { c.style.rotate = '180deg'; setTimeout(() => c.style.rotate = '', 8000); }
+    if (k === 'fakeban') { const b = el('div', { className: 'wban' }, el('b', { textContent: 'YOU ARE BANNED' }), el('span', { textContent: 'Reason: too cool' })); box.append(b); setTimeout(() => { b.firstChild.textContent = 'Just kidding!'; b.lastChild.textContent = 'You got trolled.'; }, 3000); setTimeout(() => b.remove(), 5000); }
+  }
+  // clicks on the world: the board's play buttons, and players for moderators
+  let view = null, holding = 0; const at2 = e => view && [view.cx + e.offsetX / view.z, view.cy + e.offsetY / view.z], hit = e => { const q = at2(e), s = size(); return q && [...players.values()].filter(p => p !== me && Math.abs(p.x - q[0]) < s * .8 && q[1] < p.y + s * .3 && q[1] > p.y - s * 1.9).sort((a, b) => Math.abs(a.x - q[0]) - Math.abs(b.x - q[0]))[0]; };
+  const click = e => {
+    box.focus(); if (show) return stopShow(); const p = o.powers && hit(e); if (p && e.button === 0 && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return ban(p); }
+    if (p && e.pointerType !== 'mouse') { clearTimeout(holding); holding = setTimeout(() => staff(p), 550); return; } if (e.button) return; const q = at2(e), i = q ? watchAt(...q) : -1; if (i >= 0) watch(i);
+  };
+
+  function emote(i) { const now = Date.now(); if (now - waved < 1000) return; waved = now; me.mood = { t: SPOTS[i], end: performance.now() + 2500 }; cast('em', { e: i }); }
   const typing = e => e.target.closest?.('input,textarea,select,dialog') || e.ctrlKey || e.metaKey || e.altKey;
   const down = e => {
     if (document.querySelector('dialog[open]')) return; if (e.key === 'Escape' && e.target === $('pin')) return box.focus();
-    if (typing(e)) return; if (!e.repeat && e.key.length === 1) { if (e.key.toLowerCase() === 'r') return again(); if (e.key.toLowerCase() === 'h') return home(); if (/[1-6]/.test(e.key)) return emote(e.key - 1); } const k = key(e); if (k && !(e.key === ' ' && e.target.closest('button'))) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) press(k); } else if (e.key === 'Enter' && !e.target.closest('button,a')) { e.preventDefault(); if (top.classList.contains('folded')) folded(false); $('pin').focus(); }
+    if (typing(e)) return; if (!e.repeat && e.key.length === 1) { if (e.key.toLowerCase() === 'r') return again(); if (e.key.toLowerCase() === 'h') return home(); const l = e.key.toLowerCase(); if (l === 'q') return slap(); if (l === 'n') return ahead1(); if (l === 'p') return pickRun(); if (o.powers && l === 'f') return free(!me.free); if (o.powers && l === 'v') return vanish(!hidden); if (/[1-6]/.test(e.key)) return emote(e.key - 1); } if (show && e.key === 'Escape') return stopShow(); const k = key(e); if (k && !(e.key === ' ' && e.target.closest('button'))) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) press(k); } else if (e.key === 'Enter' && !e.target.closest('button,a')) { e.preventDefault(); if (top.classList.contains('folded')) folded(false); $('pin').focus(); }
   }, up = e => { const k = key(e); if (k) keys.delete(k); }, still = () => keys.clear();
-  addEventListener('keydown', down, true); addEventListener('keyup', up); addEventListener('blur', still); $('pin').addEventListener('focus', still); c.onpointerdown = () => box.focus();
+  addEventListener('keydown', down, true); addEventListener('keyup', up); addEventListener('blur', still); $('pin').addEventListener('focus', still); c.onpointerdown = click; c.onpointerup = c.onpointercancel = c.onpointerleave = () => clearTimeout(holding); c.oncontextmenu = e => { e.preventDefault(); const p = o.powers && !e.ctrlKey && hit(e); if (p && matchMedia('(pointer:fine)').matches) staff(p); }; lock();
 
   // ---- you ----
   const puff = (px, py, col, n) => { if (still3) return; for (let i = 0; i < n && stars2.length < 120; i++) stars2.push({ x: px, y: py, vx: (Math.random() - .5) * 260, vy: -Math.random() * 200, col, life: .5 }); };
   const still3 = calm.matches || !prefs.motion;
   function step(t) {
+    if (show) return; const held = joked('swap') ? new Set([...keys].map(k => ({ left: 'right', right: 'left' })[k] || k)) : keys;
     const from = [me.x, me.y - size() / 2];
-    for (const [what, a, b, ok] of M.step(me, keys, set, t)) {
+    for (const [what, a, b, ok] of M.step(me, held, rules(), t)) {
       if (what === 'coin') { coins++; store.set('coins', coins); puff(...from, '#ffd95a', 4); }
       else if (what === 'die') { puff(...from, o.color(o.me), 18); cam = null; }
       else if (what === 'portal') cam = null; else if (what === 'pad') sprung = [a, performance.now()];
       else if (what === 'gate') say2(`${OB[a].name}: go!`, OB[a].color); else if (what === 'checkpoint') { say2(`Checkpoint ${a} of ${b}`, '#93eaae'); puff(...from, '#93eaae', 10); }
       else if (what === 'finish') {
-        const record = ok && fair(b) && (!best[a] || b < best[a]); say2(!ok ? `You finished ${OB[a].name}! (No time: you skipped a part, or the world was changed)` : `${OB[a].name} in ${clockText(b)}${record ? '. New best!' : ''}`, OB[a].color); for (let i = 0; i < 3; i++) puff(me.x, me.y - 60, ['#ffd95a', '#ff9ab3', '#86ccff'][i], 14);
-        if (ok) { emit('obby', { n: a }); if (record) { best[a] = Math.round(b * 10) / 10; store.set('obby', best); } if (live && fair(b)) { if (record) chan.track({ b: best }); chan.send({ type: 'broadcast', event: 'win', payload: { u: o.me, o: a, t: Math.round(b * 10) / 10 } }); } }
+        const record = ok && fair(b) && (!best[a] || b < best[a]); say2(!ok ? `You finished ${OB[a].name}! (No time: you used Skip, or the world was changed)` : `${OB[a].name} in ${clockText(b)}${record ? '. New best!' : ''}`, OB[a].color); for (let i = 0; i < 3; i++) puff(me.x, me.y - 60, ['#ffd95a', '#ff9ab3', '#86ccff'][i], 14);
+        if (ok) { emit('obby', { n: a }); if (record) { best[a] = Math.round(b * 10) / 10; store.set('obby', best); } if (fair(b)) { if (record && live && !hidden) chan.track({ b: best }); cast('win', { o: a, t: Math.round(b * 10) / 10 }); save(a, b); } }
       }
     }
-    if (me.vy > 150 && !set.frozen) for (const p of players.values()) if (p !== me && Math.abs(p.x - me.x) < size() * .75 && me.y > p.y - size() * 1.15 && me.y < p.y - size() * .55) { me.vy = -680; me.jumps = 1; me.dash = true; puff(me.x, me.y, '#ffffff', 5); break; } // bounce off someone's head
+    if (me.run !== rec?.run) rec = me.run ? { run: me.run, path: [], n: 0 } : null; if (rec && rec.n++ % (60 / REC) === 0 && rec.path.length < 24000) rec.path.push(Math.round(me.x), Math.round(me.y));
+    if (me.vy > 150 && !me.free && !set.frozen) for (const p of players.values()) if (p !== me && Math.abs(p.x - me.x) < size() * .75 && me.y > p.y - size() * 1.15 && me.y < p.y - size() * .55) { me.vy = -680; me.jumps = 1; me.dash = true; puff(me.x, me.y, '#ffffff', 5); break; } // bounce off someone's head
+  }
+  async function save(i, t) { // the recording goes to the server. It checks that it could be real
+    if (!rec || t < 4 || t > 600 || mine[i] <= t) return; const path = [...rec.path, Math.round(me.x), Math.round(me.y)], t0 = rec.run.t0; if (Math.abs(path.length / 2 - t * REC) > 25) return;
+    try { await o.call('run_save', { p_o: i, p_t: Math.round(t * 100) / 100, p_t0: t0, p_path: path }); await runs(); if (open && tops[i][0]?.u === o.me) say2(`You have the best time on ${OB[i].name}! Everyone can watch your run now.`, OB[i].color); } catch {}
   }
   function record(now) {
+    if (hidden) return;
     if (now - noted < NOTE) return; noted = now; const p = [Math.round(me.x), Math.round(me.y)], l = me.l;
     if (l && l[0] === p[0] && l[1] === p[1] && !batch.length) return; me.l = p; batch.push(...p); if (batch.length > 160) batch.splice(0, batch.length - 160); flush();
   }
   const gap = () => Math.min(8000, Math.max(200, players.size ** 2 * 14));
   function flush() {
-    if (timer || !live) return; const wait = sent + gap() - Date.now();
-    timer = setTimeout(() => { timer = 0; if (!open || !batch.length) return; sent = Date.now(); chan.send({ type: 'broadcast', event: 'go', payload: { u: o.me, p: batch } }); batch = []; }, Math.max(0, wait));
+    if (timer || !live || hidden) return; const wait = sent + gap() - Date.now();
+    timer = setTimeout(() => { timer = 0; if (!open || hidden || !batch.length) return; sent = Date.now(); chan.send({ type: 'broadcast', event: 'go', payload: { u: o.me, p: batch } }); batch = []; }, Math.max(0, wait));
   }
-  const hello = spread => setTimeout(() => { if (open && !batch.length) { batch.push(Math.round(me.x), Math.round(me.y)); flush(); } }, Math.random() * spread);
+  const hello = spread => setTimeout(() => { if (open && !hidden && !batch.length) { batch.push(Math.round(me.x), Math.round(me.y)); flush(); } }, Math.random() * spread);
 
   // ---- everyone else ----
   const chan = o.rt.channel('world:main', { config: { private: true, presence: { key: o.me } } });
@@ -86,15 +161,22 @@ export function openWorld(o) {
     if (q.q.length > 100) q.q.splice(0, q.q.length - 20);
   });
   chan.on('broadcast', { event: 'em' }, ({ payload }) => { const p = players.get(payload?.u); if (p && p !== me && SPOTS[payload.e]) p.mood = { t: SPOTS[payload.e], end: performance.now() + 2500 }; });
-  chan.on('broadcast', { event: 'win' }, ({ payload }) => { const p = players.get(payload?.u), b = OB[payload?.o]; if (p && p !== me && b && fair(payload.t) && !(p.won > Date.now() - 4000)) { p.won = Date.now(); say2(`${p.n} finished ${b.name} in ${clockText(payload.t)}`, b.color); } });
+  chan.on('broadcast', { event: 'win' }, ({ payload }) => { const p = players.get(payload?.u), b = OB[payload?.o]; if (p && p !== me && b && fair(payload.t) && !(p.won > Date.now() - 4000)) { p.won = Date.now(); say2(`${p.n} finished ${b.name} in ${clockText(payload.t)}`, b.color); if (!(tops[payload.o][2]?.t <= payload.t)) { clearTimeout(later); later = setTimeout(runs, 1500 + Math.random() * 4000); } } }); let later = 0;
+  chan.on('broadcast', { event: 'slap' }, ({ payload }) => {
+    const p = players.get(payload?.u), f = payload?.f === -1 ? -1 : 1, now = performance.now(); if (!p || p === me || now - (p.hit || -1e9) < SLAP - 400) return; p.hit = now; p.face = f; p.slap = { at: now, f };
+    if (payload.to !== o.me || me.free || show || hidden || rules().frozen || Math.abs(p.x - me.x) > 500 || Math.abs(p.y - me.y) > 400) return;
+    me.vx = f * 880; me.vy = -520; me.fly = .55; me.dashing = 0; me.ground = false; me.on = null; me.jumps = 1; puff(me.x, me.y - size() / 2, '#ffd95a', 12); say2(`${p.n} slapped you!`, '#ff9ab3');
+  });
+  let here1 = OB.map(() => []); // times of whoever is here. The board also has the best recorded ones
+  const board = () => { boards = OB.map((_, i) => { const m = new Map(); for (const [u, v] of [...here1[i], ...tops[i].map(r => [r.u, r.t])]) if (!(m.get(u) <= v)) m.set(u, v); return [...m].sort((a, b) => a[1] - b[1]).slice(0, 3); }); };
   const known = new Map(), online = new Set(); let asked = 0;
   chan.on('presence', { event: 'sync' }, () => {
     const st = chan.presenceState(), now = Object.keys(st), fresh = now.some(u => u !== o.me && !online.has(u)); online.clear(); now.forEach(u => online.add(u));
     for (const u of players.keys()) if (u !== o.me && !online.has(u)) players.delete(u); if (fresh) hello(1000 + online.size * 100); count();
-    boards = OB.map((_, i) => now.map(u => [u, u === o.me ? best[i] : st[u].at(-1)?.b?.[i]]).filter(([, v]) => fair(v)).sort((a, b) => a[1] - b[1]).slice(0, 3)); // the best times of whoever is here
+    here1 = OB.map((_, i) => now.map(u => [u, u === o.me ? best[i] : st[u].at(-1)?.b?.[i]]).filter(([, v]) => fair(v))); board();
     for (const [u] of boards.flat()) if (!players.has(u) && !known.has(u)) { known.set(u, '…'); unknown.add(u); names(); }
   });
-  chan.subscribe(s => { if (!open) return; live = s === 'SUBSCRIBED'; if (live) { chan.track(best.some(Boolean) ? { b: best } : {}); hello(100); names(); } count(); });
+  chan.subscribe(s => { if (!open) return; live = s === 'SUBSCRIBED'; if (live && hidden) names(); else if (live) { chan.track(best.some(Boolean) ? { b: best } : {}); hello(100); names(); } count(); });
   const names = () => { clearTimeout(asked); asked = setTimeout(async () => { const ids = [...unknown]; if (!ids.length || !open) return; unknown.clear(); try { for (const w of await o.who(ids)) { known.set(w.u, realName(w.n) ? w.n : 'Someone'); const p = players.get(w.u); if (p) { p.n = realName(w.n) ? w.n : 'Someone'; p.role = w.r; p.tag = w.g; p.look = w.s; } } } catch { ids.forEach(u => unknown.add(u)); if (open) setTimeout(names, 5000); } }, 300); };
   function replay(p, dt) {
     if (!p.q.length) { p.t = 0; return; } const speed = Math.max(1, p.q.length * NOTE / 1000 / (gap() / 1000 + .4)); p.t = (p.t || 0) + dt * speed * 1000; // catches up if it falls behind
@@ -109,43 +191,44 @@ export function openWorld(o) {
   const pill = (px, py, w, h, r) => { x.beginPath(); x.roundRect(px, py, w, h, r); };
   let ahead = 0;
   function draw(now, dt) {
-    const z = Math.max(.55, Math.min(1.15, Math.min(vw / 620, vh / 700))), w = vw / z, h = vh / z, tx = Math.max(0, Math.min(W - w, me.x + ahead - w / 2)), low2 = touch && vh > 480 ? 112 : 0, ty = Math.min(H - h + low2 / z, me.y - (low + (vh - low - low2) * .62) / z); // you stay in the part that the chat and the buttons leave free
-     cam ??= [tx, ty]; ahead += (Math.max(-1, Math.min(1, me.vx / 420)) * Math.min(90, w * .1) - ahead) * (1 - Math.exp(-dt * 2.2)); cam[0] += (tx - cam[0]) * (1 - Math.exp(-dt * 9)); cam[1] += (ty - cam[1]) * (1 - Math.exp(-dt * 9)); const cx = w > W ? (W - w) / 2 : cam[0], cy = cam[1];
-    scenery(x, { now, t: o.now() / 1000 - 2 * TICK, vw, vh, DPR, z, w, h, cx, cy, me, sprung, boards, name: u => u === o.me ? me.n : players.get(u)?.n || known.get(u) || '…', stars, pill, font });
+    const eye = show ? show.body : me;
+    const z = Math.max(.55, Math.min(1.15, Math.min(vw / 620, vh / 700))), w = vw / z, h = vh / z, tx = Math.max(0, Math.min(W - w, eye.x + ahead - w / 2)), low2 = touch && vh > 480 ? 112 : 0, ty = Math.min(H - h + low2 / z, eye.y - (low + (vh - low - low2) * .62) / z); // you stay in the part that the chat and the buttons leave free
+     cam ??= [tx, ty]; ahead += (Math.max(-1, Math.min(1, eye.vx / 420)) * Math.min(90, w * .1) - ahead) * (1 - Math.exp(-dt * 2.2)); cam[0] += (tx - cam[0]) * (1 - Math.exp(-dt * 9)); cam[1] += (ty - cam[1]) * (1 - Math.exp(-dt * 9)); const cx = w > W ? (W - w) / 2 : cam[0], cy = cam[1]; view = { cx, cy, z };
+    scenery(x, { now, t: show ? show.t0 + Math.min(Math.max(0, now - show.began) / 1000, show.t) : o.now() / 1000 - 2 * TICK, plays: tops.map(t => t.length), vw, vh, DPR, z, w, h, cx, cy, me: eye, sprung, boards, name: u => u === o.me ? me.n : players.get(u)?.n || known.get(u) || '…', stars, pill, font });
     const dt2 = dt; stars2 = stars2.filter(p => (p.life -= dt2) > 0); for (const p of stars2) { p.vy += 500 * dt2; p.x += p.vx * dt2; p.y += p.vy * dt2; x.globalAlpha = Math.min(1, p.life * 3); x.fillStyle = p.col; x.beginPath(); x.arc(p.x, p.y, 1.5 + 3.5 * Math.min(1, p.life * 2), 0, 7); x.fill(); } x.globalAlpha = 1;
-    const all = [...players.values()].filter(p => p !== me); all.push(me); const s = size();
-    for (const p of all) person(x, p, { s, now, dt, col: o.color(p.u), mine: p === me, pic: picOf(p.look), font, pill }); x.textAlign = 'center'; x.textBaseline = 'middle';
+    const all = show ? [show.body] : [...players.values()].filter(p => p !== me); if (!show) all.push(me); const s = size();
+    for (const p of all) person(x, p, { s, now, dt, col: o.color(p.u), mine: p === me, pic: picOf(p.look), font, pill, alpha: p === me && hidden ? .4 : 1 }); x.textAlign = 'center'; x.textBaseline = 'middle';
     for (const p of all) { // names and bubbles over everything
-      let y = p.y - s - 16; x.font = `700 14px ${font}`; const t = [p.role === 'owner' ? ['OWNER', '#ffd95a'] : p.role === 'mod' ? ['MOD', '#9fd0ff'] : null, p.tag ? [p.tag, KINDS[kindOf(p.look)][1]] : null].filter(Boolean), nw = x.measureText(p.n).width; x.fillStyle = '#0009'; pill(p.x - nw / 2 - 7, y - 11, nw + 14, 21, 8); x.fill(); x.fillStyle = '#fff'; x.fillText(p.n, p.x, y);
+      let y = p.y - s * (p.joke?.k === 'giant' && now < p.joke.end ? 2.2 : 1) - 16; x.font = `700 14px ${font}`; const t = [p.role === 'owner' ? ['OWNER', '#ffd95a'] : p.role === 'mod' ? ['MOD', '#9fd0ff'] : null, p.tag ? [p.tag, KINDS[kindOf(p.look)][1]] : null].filter(Boolean), nw = x.measureText(p.n).width; x.fillStyle = '#0009'; pill(p.x - nw / 2 - 7, y - 11, nw + 14, 21, 8); x.fill(); x.fillStyle = '#fff'; x.fillText(p.n, p.x, y);
       if (t.length) { y -= 21; x.font = `800 11px ${font}`; const ws = t.map(([k]) => x.measureText(k).width + 14); let q = p.x - (ws.reduce((a, b) => a + b) + 4 * (t.length - 1)) / 2; t.forEach(([k, col], i) => { x.fillStyle = col; pill(q, y - 8, ws[i], 16, 8); x.fill(); x.fillStyle = '#10211c'; x.fillText(k, q + ws[i] / 2, y + .5); q += ws[i] + 4; }); }
       if (p.mood && now < p.mood.end) { x.font = `800 30px ${font}`; x.fillStyle = '#ffd95a'; x.fillText(p.mood.t, p.x, y - 32 - Math.abs(Math.sin(now / 160)) * 8); }
       if (p.say && now < p.say.end) { x.font = `600 15px ${font}`; const bw = Math.max(...p.say.lines.map(l => x.measureText(l).width)) + 22, bh = p.say.lines.length * 19 + 14, by = y - 18 - bh; x.fillStyle = '#fff'; pill(p.x - bw / 2, by, bw, bh, 12); x.fill(); x.beginPath(); x.moveTo(p.x - 6, by + bh - 1); x.lineTo(p.x + 6, by + bh - 1); x.lineTo(p.x, by + bh + 7); x.fill(); x.fillStyle = '#10211c'; p.say.lines.forEach((l, i) => x.fillText(l, p.x, by + 17 + i * 19)); }
     }
     // on the glass: the time of your run, coins, and news
     x.setTransform(DPR, 0, 0, DPR, 0, 0); if (now - boxed > 500) { boxed = now; ({ bottom: low, left: side } = top.getBoundingClientRect()); } const line = (t, yy, col, f) => { x.font = f; const tw = Math.min(vw - 24, x.measureText(t).width + 26); x.fillStyle = '#0b1814d9'; pill(vw / 2 - tw / 2, yy, tw, 30, 15); x.fill(); x.fillStyle = col; x.fillText(t, vw / 2, yy + 16, vw - 40); };
-    const run = me.run, under = low + (run ? 46 : 10); if (run) line(`${OB[run.o].name}  ${clockText(Math.max(0, o.now() / 1000 - run.t0))}  ·  ${run.cp}/${OB[run.o].at.length}${run.odd ? '  ·  no time' : best[run.o] ? `  ·  best ${clockText(best[run.o])}` : ''}`, low + 10, OB[run.o].color, `700 15px ${font}`);
+    const run = show ? null : me.run, under = low + (run ? 46 : 10); if (run) line(`${OB[run.o].name}  ${clockText(Math.max(0, o.now() / 1000 - run.t0))}  ·  ${run.cp}/${OB[run.o].at.length}${run.odd ? '  ·  no time' : best[run.o] ? `  ·  best ${clockText(best[run.o])}` : ''}`, low + 10, OB[run.o].color, `700 15px ${font}`);
     // coins: the top left corner, or the bottom left one where the chat takes the whole width
     x.font = `800 16px ${font}`; const cw = x.measureText(coins).width + 46, cyy = side > cw + 20 ? 12 : vh - (touch ? 142 : 44); x.fillStyle = '#0b1814d9'; pill(12, cyy, cw, 32, 16); x.fill(); x.fillStyle = '#ffd95a'; x.beginPath(); x.arc(29, cyy + 16, 9, 0, 7); x.fill(); x.textAlign = 'left'; x.fillText(coins, 45, cyy + 17); x.textAlign = 'center'; x.fillStyle = '#c9962a'; x.beginPath(); x.arc(29, cyy + 16, 4.5, 0, 7); x.fill();
-    if (news && now < news.end) line(news.t, under, news.col, `800 16px ${font}`); else if (now - began < 14000) line(touch ? '» dashes. Slide down walls and jump off them.' : 'X or Shift: dash · S: drop down · R: checkpoint · jump off walls', under, '#f4f2e8', `600 14px ${font}`);
+    if (show) line(`Watching ${show.body.n}: ${OB[show.o].name}  ${clockText(Math.min(show.t, Math.max(0, now - show.began) / 1000))} / ${clockText(show.t)}  ·  ${touch ? 'tap' : 'any key'} to stop`, under, OB[show.o].color, `700 15px ${font}`); else if (news && now < news.end) line(news.t, under, news.col, `800 16px ${font}`); else if (now - began < 14000) line(touch ? '» dashes. Slide down walls and jump off them.' : 'X or Shift: dash · S: drop down · Q: slap · R: checkpoint · N: skip one · P: watch the best', under, '#f4f2e8', `600 14px ${font}`);
   }
   let old = [me.x, me.y];
   function frame(now) {
     if (!open) return; raf = requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; for (debt += dt; debt >= TICK; debt -= TICK) { old = [me.x, me.y]; step(o.now() / 1000 - debt); }
-    record(now); for (const p of players.values()) if (p !== me) replay(p, dt);
+    record(now); for (const p of players.values()) if (p !== me) replay(p, dt); if (show) replayShow(now);
     // The world moves in fixed steps. What you see is in between the last two, so it's smooth on fast and slow screens.
     const real = [me.x, me.y], k = debt / TICK; if (Math.hypot(real[0] - old[0], real[1] - old[1]) < 90) { me.x = old[0] + (real[0] - old[0]) * k; me.y = old[1] + (real[1] - old[1]) * k; } draw(now, dt); [me.x, me.y] = real;
   }
-  const count = () => { const left = Math.max(0, Math.ceil((until - o.now()) / 60000)); info.textContent = [live ? `${Math.max(1, online.size)} here` : 'Connecting…', NAMES[mode], until && left < 100 ? `${left} min left` : ''].filter(Boolean).join(' · '); }, clock = setInterval(count, 10000);
+  const count = () => { const left = Math.max(0, Math.ceil((until - o.now()) / 60000)); info.textContent = [live ? `${Math.max(1, online.size)} here` : 'Connecting…', hidden ? 'You\'re invisible' : '', NAMES[mode], until && left < 100 ? `${left} min left` : ''].filter(Boolean).join(' · '); }, clock = setInterval(count, 10000);
   function close(byMe) {
-    if (!open) return; open = false; cancelAnimationFrame(raf); clearInterval(clock); clearTimeout(timer); clearTimeout(asked); o.rt.removeChannel(chan); removeEventListener('keydown', down, true); removeEventListener('keyup', up); removeEventListener('blur', still); sizes.disconnect(); $('pin').removeEventListener('focus', still);
+    if (!open) return; open = false; cancelAnimationFrame(raf); clearInterval(clock); clearTimeout(timer); clearTimeout(asked); clearTimeout(later); clearTimeout(holding); o.rt.removeChannel(chan); removeEventListener('keydown', down, true); removeEventListener('keyup', up); removeEventListener('blur', still); sizes.disconnect(); $('pin').removeEventListener('focus', still);
     parts.forEach((p, i) => homes[i].replaceWith(p)); rest.forEach(e => e.inert = false); box.remove(); $('plog').scrollTop = 1e6; o.onleave(byMe);
   }
-  raf = requestAnimationFrame(frame);
+  raf = requestAnimationFrame(frame); runs(); if (!store.get('slap', false)) setTimeout(() => { if (open) promo(); }, 1200);
   return {
     close, at: () => `${Math.round(me.x)},${Math.max(0, Math.round(me.y))}`,
     update(w) { mode = MODES[w.mode] ? w.mode : 'normal'; set = MODES[mode]; until = w.until; count(); },
     rename(u) { if (players.has(u)) { unknown.add(u); names(); } },
-    act({ k, at, u }) { if (k === 'launch') { me.vy = -1700; me.ground = false; me.on = null; me.jumps = 1; if (me.run) me.run.odd = true; } else if (k === 'bring' && u !== o.me && /^\d+,\d+$/.test(at)) { const [ax, ay] = at.split(',').map(Number); me.x = Math.max(30, Math.min(W - 30, ax + Math.random() * 160 - 80)); me.y = Math.min(FLOOR, ay) - 60; me.vx = me.vy = 0; me.on = null; me.ground = false; me.run = me.back = null; } },
+    act({ k, at, u, d, who }) { if (k === 'troll') { for (const p of players.values()) if (who ? p.u === who : p.u !== u) joke(p, d, u); return; } if (k === 'launch') { me.vy = -1700; me.ground = false; me.on = null; me.jumps = 1; if (me.run) me.run.odd = true; } else if (k === 'bring' && u !== o.me && /^\d+,\d+$/.test(at)) { const [ax, ay] = at.split(',').map(Number); me.x = Math.max(30, Math.min(W - 30, ax + Math.random() * 160 - 80)); me.y = Math.min(FLOOR, ay) - 60; me.vx = me.vy = 0; me.on = null; me.ground = false; me.run = me.back = null; } },
     say(u, t) {
       if (u !== o.me && top.classList.contains('folded')) { missed++; label(); }
       const p = players.get(u); if (!p) return; x.font = `600 15px ${font}`; const lines = ['']; const long = [...t].length > 120 ? [...t].slice(0, 118).join('') + '…' : t;

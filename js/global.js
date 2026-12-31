@@ -139,7 +139,7 @@ export function initPeople(bots) {
       store.set('peopleok', true); $('powers')?.close(); if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
       if (!on) $('t-chat').click(); side('people'); await join(); if (room !== 'global') enter('global');
       if (!rt || banned || !self?.world) return;
-      world = openWorld({ rt, me, color, now, who: async p_ids => { const { list } = await call('who', { p_ids }); list.forEach(w => names.set(w.u, w)); return list; }, powers: admin ? () => openPowers() : null, onleave: byMe => { world = null; if (byMe) away = self?.world?.id || 0; $('pworld').hidden = !self?.world || banned; } });
+      world = openWorld({ rt, me, color, now, who: async p_ids => { const { list } = await call('who', { p_ids }); list.forEach(w => names.set(w.u, w)); return list; }, powers: admin ? () => openPowers() : null, call, role: () => role, ban: p => punish('ban', p), onleave: byMe => { world = null; if (byMe) away = self?.world?.id || 0; $('pworld').hidden = !self?.world || banned; } });
       world.update(self.world);
     } finally { asking = false; }
   }

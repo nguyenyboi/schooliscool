@@ -5,6 +5,8 @@ import { calm } from './util.js';
 const SKY = { plaza: [[16, 28, 61], [44, 74, 120], [107, 127, 174]], lava: [[38, 12, 24], [104, 34, 34], [226, 112, 60]], tower: [[20, 12, 52], [58, 38, 118], [142, 112, 196]], lab: [[6, 26, 34], [14, 70, 78], [70, 156, 150]] };
 const mix = (a, b, k) => a.map((c, i) => c.map((v, j) => v + (b[i][j] - v) * k)), css = c => `rgb(${c.map(Math.round)})`, ease = k => Math.max(0, Math.min(1, k));
 const SKIN = [['#4a2018', '#ff8a4d'], ['#2a1f52', '#b69cff'], ['#123a3c', '#5fe0d2']];
+export const BOARD = [4860, M.FLOOR - 256]; // the board with the best times
+export const watchAt = (wx, wy) => M.OBBIES.findIndex((_, i) => Math.abs(wx - BOARD[0] - (i - 1) * 154) < 56 && Math.abs(wy - BOARD[1] - 134) < 18); // which of its play buttons is there
 const clock = v => `${Math.floor(v / 60)}:${(v % 60).toFixed(1).padStart(4, '0')}`;
 
 // A soft round light, drawn once for each color.
@@ -13,7 +15,8 @@ const shine = (x, c, px, py, rx, ry = rx) => { x.globalCompositeOperation = 'lig
 
 // Someone in the world: leans when running, stretches in the air, squashes on landing, blinks, and leaves a trail when fast.
 const FEEL = new WeakMap(); let shade = null, shadeOf = 0;
-export function person(x, p, { s, now, dt, col, mine, pic, font, pill }) {
+export function person(x, p, { s, now, dt, col, mine, pic, font, pill, alpha = 1 }) {
+  const joke = p.joke && now < p.joke.end ? p.joke.k : ''; if (joke === 'tiny') s *= .5; else if (joke === 'giant') s *= 2.2;
   const still = calm.matches || !prefs.motion; let f = FEEL.get(p); if (!f) FEEL.set(p, f = { x: p.x, y: p.y, vx: 0, vy: 0, q: 0, qv: 0, trail: [], seed: Math.random() * 4000 });
   const d = Math.max(.001, dt), far = Math.hypot(p.x - f.x, p.y - f.y) > 160, k = 1 - Math.exp(-dt * 22), nx = far ? 0 : (p.x - f.x) / d, ny = far ? 0 : (p.y - f.y) / d, fell = f.vy;
   f.vx += (nx - f.vx) * k; f.vy += (ny - f.vy) * k; f.x = p.x; f.y = p.y; if (far) f.trail = [];
@@ -23,15 +26,20 @@ export function person(x, p, { s, now, dt, col, mine, pic, font, pill }) {
   const flat = Math.abs(f.vy) < 25, run = flat && Math.abs(f.vx) > 40, sy = still ? 1 : 1 + Math.min(.16, Math.abs(f.vy) / 4200) - Math.max(-.12, Math.min(.3, f.q)) + (flat ? Math.sin(now / (run ? 55 : 380) + f.seed) * (run ? .035 : .018) : 0), sx = 1 / Math.max(.6, sy);
   if (flat) { x.fillStyle = '#0004'; x.beginPath(); x.ellipse(p.x, p.y + 1, s * .5 * sx, 4, 0, 0, 7); x.fill(); }
   if (shadeOf !== s) { shadeOf = s; shade = x.createLinearGradient(0, -s, 0, 0); shade.addColorStop(0, '#ffffff66'); shade.addColorStop(.35, '#ffffff10'); shade.addColorStop(1, '#00000038'); }
-  x.save(); x.translate(p.x, p.y); x.rotate(still ? 0 : Math.max(-.16, Math.min(.16, f.vx / 3600))); x.scale(sx, sy);
+  x.save(); x.translate(p.x, p.y); x.globalAlpha = alpha; if (joke === 'spin' && !still) { x.translate(0, -s / 2); x.rotate(now / 90); x.translate(0, s / 2); } else x.rotate(still ? 0 : Math.max(-.16, Math.min(.16, f.vx / 3600))); x.scale(sx, sy);
+  if (joke === 'chicken') { x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.font = `${Math.round(s * 1.1)}px ${font}`; x.fillStyle = '#000'; x.scale(-(p.face || 1), 1); x.fillText('🐔', 0, -s * .06); x.restore(); return slapping(); }
   pill(-s / 2, -s, s, s, s * .32); x.fillStyle = col; x.fill(); x.fillStyle = shade; x.fill(); if (mine) { x.lineWidth = 2.5; x.strokeStyle = '#fff'; x.stroke(); }
   x.fillStyle = '#ffffff55'; x.beginPath(); x.ellipse(-s * .2, -s * .87, s * .16, s * .045, -.12, 0, 7); x.fill();
   const face = p.face || 1, look = Math.max(-1, Math.min(1, f.vy / 700)) * s * .05, shut = !still && (now + f.seed) % 3600 < 130 ? .12 : 1; x.fillStyle = '#10211c'; for (const e of [-.15, .15]) { x.beginPath(); x.ellipse(e * s + .09 * s * face, -s * .6 + look, s * .07, s * .12 * shut, 0, 0, 7); x.fill(); } if (shut === 1) { x.fillStyle = '#fff'; for (const e of [-.15, .15]) { x.beginPath(); x.arc(e * s + .11 * s * face, -s * .645 + look, s * .024, 0, 7); x.fill(); } }
   x.textAlign = 'center'; x.textBaseline = 'middle'; if (pic) { x.fillStyle = '#10211c'; x.font = `${Math.round(s * .4)}px ${font}`; x.fillText(pic, 0, -s * .22); } else { x.strokeStyle = '#10211c'; x.lineWidth = s * .05; x.lineCap = 'round'; x.beginPath(); x.arc(.07 * s * face, -s * .38, s * .08, .35, Math.PI - .35); x.stroke(); }
-  x.restore();
+  if (joke === 'freeze') { x.fillStyle = '#9fe4ff88'; pill(-s * .62, -s * 1.12, s * 1.24, s * 1.14, 8); x.fill(); x.lineWidth = 2; x.strokeStyle = '#e4f8ff'; x.stroke(); }
+  x.restore(); slapping();
+  function slapping() { // a hand that swings past
+    const k = p.slap ? (now - p.slap.at) / 360 : 1; if (k >= 1 || k < 0) return; const d = p.slap.f; x.save(); x.translate(p.x + d * s * (.2 + 1.15 * Math.sin(k * Math.PI)), p.y - s * (.95 - .6 * k)); x.scale(d, 1); x.rotate(-.9 + k * 1.9); x.font = `${Math.round(s * .95)}px ${font}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#000'; x.fillText('✋', 0, 0); x.restore();
+  }
 }
 
-export function scenery(x, { now, t, vw, vh, DPR, z, w, h, cx, cy, me, sprung, boards, name, stars, pill, font }) {
+export function scenery(x, { now, t, vw, vh, DPR, z, w, h, cx, cy, me, sprung, boards, plays, name, stars, pill, font }) {
   const still = calm.matches || !prefs.motion, mid = cx + w / 2, see = (ax, bx, ay, by) => bx > cx - 40 && ax < cx + w + 40 && by > cy - 60 && ay < cy + h + 60;
   let sky = mix(SKY.plaza, SKY.lava, ease((3300 - mid) / 700)); sky = mix(sky, SKY.tower, ease((mid - 6300) / 500)); sky = mix(sky, SKY.lab, ease((mid - 7500) / 400));
   x.setTransform(DPR, 0, 0, DPR, 0, 0); const g = x.createLinearGradient(0, 0, 0, vh); g.addColorStop(0, css(sky[0])); g.addColorStop(.6, css(sky[1])); g.addColorStop(1, css(sky[2])); x.fillStyle = g; x.fillRect(0, 0, vw, vh);
@@ -94,9 +102,9 @@ export function scenery(x, { now, t, vw, vh, DPR, z, w, h, cx, cy, me, sprung, b
   for (const o of M.OBBIES) { const [gx, gy] = o.gate; if (!see(gx - 120, gx + 120, gy - 170, gy)) continue; x.fillStyle = o.color; x.fillRect(gx - 40, gy - 116, 7, 116); x.fillRect(gx + 33, gy - 116, 7, 116); x.fillRect(gx - 40, gy - 122, 80, 10); x.globalAlpha = .16; x.fillRect(gx - 33, gy - 112, 66, 112); x.globalAlpha = 1; sign(o.name, gx, gy - 142, o.color); }
   for (const [sx, s, col] of [[4560, '← Lava Run', '#ff8a4d'], [5150, 'Sky Tower →', '#b69cff'], [6240, 'Laser Lab: portal →', '#5fe0d2'], [3560, '← Lava Run', '#ff8a4d']]) if (see(sx - 100, sx + 100, M.FLOOR - 80, M.FLOOR)) { x.fillStyle = '#6b5136'; x.fillRect(sx - 3, M.FLOOR - 52, 6, 52); sign(s, sx, M.FLOOR - 62, col); }
   // best times of the people who are here now
-  const bx = 4860, by = M.FLOOR - 236; if (see(bx - 260, bx + 260, by - 20, M.FLOOR)) {
-    x.fillStyle = '#6b5136'; x.fillRect(bx - 210, by + 100, 9, 136); x.fillRect(bx + 201, by + 100, 9, 136); x.fillStyle = '#0f221dee'; pill(bx - 235, by, 470, 122, 14); x.fill(); x.lineWidth = 3; x.strokeStyle = '#6b5136'; x.stroke();
-    x.fillStyle = '#f4f2e8'; x.font = `800 14px ${font}`; x.fillText('Best times of everyone here', bx, by + 17);
-    M.OBBIES.forEach((o, i) => { const ox = bx + (i - 1) * 154; x.fillStyle = o.color; x.font = `800 13px ${font}`; x.fillText(o.name, ox, by + 41); x.font = `600 12px ${font}`; if (!boards[i].length) { x.fillStyle = '#a9beb6'; x.fillText('No times yet', ox, by + 62); } boards[i].forEach(([u, v], k) => { x.fillStyle = k ? '#d5dedb' : '#ffd95a'; const n = [...name(u)]; x.fillText(`${n.length > 12 ? n.slice(0, 11).join('') + '…' : n.join('')} ${clock(v)}`, ox, by + 62 + k * 20, 148); }); });
+  const [bx, by] = BOARD; if (see(bx - 260, bx + 260, by - 20, M.FLOOR)) {
+    x.fillStyle = '#6b5136'; x.fillRect(bx - 210, by + 100, 9, 136); x.fillRect(bx + 201, by + 100, 9, 136); x.fillStyle = '#0f221dee'; pill(bx - 235, by, 470, 154, 14); x.fill(); x.lineWidth = 3; x.strokeStyle = '#6b5136'; x.stroke();
+    x.fillStyle = '#f4f2e8'; x.font = `800 14px ${font}`; x.fillText('Best times', bx, by + 17);
+    M.OBBIES.forEach((o, i) => { const ox = bx + (i - 1) * 154; x.fillStyle = o.color; x.font = `800 13px ${font}`; x.fillText(o.name, ox, by + 41); x.font = `600 12px ${font}`; if (!boards[i].length) { x.fillStyle = '#a9beb6'; x.fillText('No times yet', ox, by + 62); } boards[i].forEach(([u, v], k) => { x.fillStyle = k ? '#d5dedb' : '#ffd95a'; const n = [...name(u)]; x.fillText(`${n.length > 12 ? n.slice(0, 11).join('') + '…' : n.join('')} ${clock(v)}`, ox, by + 62 + k * 20, 148); }); if (plays[i]) { x.fillStyle = o.color; pill(ox - 48, by + 122, 96, 24, 12); x.fill(); x.fillStyle = '#10211c'; x.font = `800 13px ${font}`; x.fillText('▶ Watch', ox, by + 134.5); } });
   }
 }

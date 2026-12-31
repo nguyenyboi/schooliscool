@@ -48,6 +48,7 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/names.js`, `supabase/names.sql` | Picking a chat name, and the list of what isn't allowed in one |
 | `js/world.js`, `js/music.js`, `supabase/world.sql` | The 2D world, and music for everyone |
 | `js/worldmap.js`, `js/worldart.js` | The world's map, obbies and movement, and how it's drawn |
+| `supabase/runs.sql` | Recorded obby runs, and trolls for moderators and the owner |
 | `js/ai.js` | Loads and runs the AI |
 | `js/prefs.js`, `js/settings.js` | Saved settings, and the Settings tab |
 | `model/` | SmolLM2-360M-Instruct (Q4_K_M GGUF), split into 45 MB parts for GitHub |
@@ -60,7 +61,7 @@ SmolLM2: Apache 2.0. wllama: MIT. Figtree and Cabin Sketch: OFL. Game icons: Twe
 
 ## Chat with real people
 
-It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql`, `supabase/accounts.sql`, `supabase/owner.sql`, `supabase/powers.sql`, `supabase/world.sql`, `supabase/names.sql`, `supabase/refresh.sql`, `supabase/replies.sql`, `supabase/tags.sql` and `supabase/looks.sql`, in that order, in its SQL editor and change those two. Never add a secret or `service_role` key.
+It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql`, `supabase/accounts.sql`, `supabase/owner.sql`, `supabase/powers.sql`, `supabase/world.sql`, `supabase/names.sql`, `supabase/refresh.sql`, `supabase/replies.sql`, `supabase/tags.sql`, `supabase/looks.sql` and `supabase/runs.sql`, in that order, in its SQL editor and change those two. Never add a secret or `service_role` key.
 
 The owner has a panel (Owner powers, in Chat and in Settings) to ban, mute, kick people off the whole site, bring them back, pick moderators and see the history. It can also warn people, give out tags and new names, post an announcement on the site, pin a message, turn on slow mode, block words, clear the chat and set off effects. To set the owner, run this in the SQL editor with their chat name:
 
