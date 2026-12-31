@@ -266,3 +266,8 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
 #powers .find{display:flex;flex-wrap:wrap;gap:8px}#powers .find>*{flex:1 1 170px;min-width:0}#powers li{padding:12px 0;border-bottom:1px solid var(--line)}#powers li small{display:block;margin-top:3px;overflow-wrap:anywhere}#powers li.off b{text-decoration:line-through}#powers .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#powers .acts .btn{padding:6px 12px;min-height:0;font-size:.85rem}
 .sure form{display:grid;gap:12px}.sure form p{margin:0}.sure .setting>*{width:100%}
 #kicked{min-height:100dvh;display:grid;align-content:center;justify-items:center;gap:14px;text-align:center;padding:24px}#kicked p{margin:0;max-width:46ch;overflow-wrap:anywhere}
+
+.tag.own{background:#d9b8ff;color:#1b1030}#ppin{margin:0;padding:9px 16px;border-bottom:1px solid var(--line);background:var(--raise);overflow-wrap:anywhere;font-size:.92rem}#ppin[hidden],#notice[hidden]{display:none}#ppin a{color:inherit}
+#powers .every{display:grid;gap:18px}#powers .every form{display:grid;gap:0}#powers .every p{margin:0}#powers .every select,#powers .every input{width:100%}#powers .every .acts select{width:auto;padding:6px 10px}
+#notice{position:fixed;z-index:60;left:50%;translate:-50% 0;bottom:16px;width:min(560px,calc(100vw - 24px));display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:12px 14px;border-radius:14px;background:#ffd95a;color:#10211c;box-shadow:0 12px 40px #0008}#notice p{margin:0;flex:1 1 200px;overflow-wrap:anywhere}#notice .btn{background:#10211c;color:#fff;border-color:transparent}
+.fx{position:fixed;inset:0;z-index:70;overflow:hidden;pointer-events:none}.fx span{position:absolute;top:0}

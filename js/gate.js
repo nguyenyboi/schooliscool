@@ -3,16 +3,16 @@
 import { $, el, store } from './util.js';
 import config, { rpc } from './chat-server.js';
 
-export let mine = null; // the last answer: { known, kicked, banned, why, role, until, by, now }
+export let mine = null; // the last answer: { known, kicked, banned, why, role, until, by, now, name, tag, warn, slow, pin, notice }
 export async function look() {
-  const p_secret = store.get('chatkey', ''); if (!config || !p_secret) { mine = null; return settle({ known: false }); }
+  const p_secret = store.get('chatkey', ''); if (!config) return;
   try { const r = await rpc('chat_look', { p_secret }); if (p_secret === store.get('chatkey', '')) settle(r); } catch {} // offline: stay as we were
 }
 function settle(r) {
   const was = !!store.get('out', null); mine = r;
   if (r.kicked) { store.set('out', { why: r.why }); if (!was) return location.reload(); }
   else if (was) { localStorage.removeItem('sic_out'); return location.reload(); }
-  dispatchEvent(new Event('sic-look'));
+  dispatchEvent(new Event('sic-look')); // everyone asks, joined or not, because of announcements
 }
 const out = store.get('out', null);
 if (out) {
