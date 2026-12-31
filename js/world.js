@@ -1,13 +1,15 @@
-// The 2D world the owner can teleport everyone to: one place, no levels, just running around and talking.
+// The 2D world the owner can teleport everyone to: a plaza to hang out in, and three obbies around it. The map and the movement are in worldmap.js.
 // Your own movement runs here. It's written down 10 times a second and sent in small batches, which the others play back.
 // The free server passes on about 100 messages a second in total, and each one counts once per player, so with more players the batches get longer.
-import { $, el } from './util.js';
+import { $, el, store, emit, calm } from './util.js';
 import { realName } from './people.js';
 import { KINDS, kindOf, picOf } from './looks.js';
+import * as M from './worldmap.js';
+import { scenery } from './worldart.js';
+const { W, H, FLOOR, TICK } = M;
 
-const W = 3200, H = 1000, FLOOR = 880, TICK = 1 / 60, NOTE = 100;
-const PLATFORMS = [[180, 740, 220], [470, 620, 180], [740, 500, 160], [430, 390, 180], [980, 700, 260], [1330, 580, 160], [1120, 420, 200], [1560, 460, 240], [1500, 720, 160], [1880, 640, 200], [2160, 520, 180], [1930, 370, 160], [2230, 270, 220], [2430, 700, 240], [2740, 570, 180], [2560, 420, 160], [2880, 400, 200], [760, 250, 200], [1400, 260, 160]]; // x, y, width
-const PADS = [[620, FLOOR], [1760, FLOOR], [2700, FLOOR]]; // these throw you up high
+const NOTE = 100, SPOTS = ['👋', '😂', '😎', '😡', '❤️', 'GG'];
+const OB = M.OBBIES, fair = v => Number.isFinite(v) && v > 3 && v < 3600, clockText = v => `${Math.floor(v / 60)}:${(v % 60).toFixed(1).padStart(4, '0')}`;
 const MODES = { normal: {}, moon: { g: .35, jump: .85 }, speed: { run: 2.2 }, tiny: { size: .5 }, giant: { size: 2.2, jump: 1.15 }, freeze: { frozen: true } };
 const NAMES = { normal: '', moon: 'Moon gravity', speed: 'Super speed', tiny: 'Everyone is tiny', giant: 'Everyone is giant', freeze: 'Everyone is frozen' };
 
@@ -15,33 +17,51 @@ const NAMES = { normal: '', moon: 'Moon gravity', speed: 'Super speed', tiny: 'E
 export function openWorld(o) {
   const players = new Map(), unknown = new Set(), keys = new Set(), c = el('canvas'), x = c.getContext('2d'), top = el('div', { className: 'wtop' }), info = el('p', { className: 'winfo' });
   const button = (label, name, key) => { const b = el('button', { type: 'button', className: 'btn', textContent: label }); b.setAttribute('aria-label', name); const off = () => { keys.delete(key); b.classList.remove('down'); }; b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); b.classList.add('down'); press(key); }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = off; b.oncontextmenu = e => e.preventDefault(); return b; };
-  const pads = el('div', { className: 'wpads' }, el('div', {}, button('◀', 'Left', 'left'), button('▶', 'Right', 'right')), button('▲', 'Jump', 'jump'));
-  const box = el('div', { id: 'world', tabIndex: -1 }, c, top, pads); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '2D world');
+  const pads = el('div', { className: 'wpads' }, el('div', {}, button('◀', 'Left', 'left'), button('▶', 'Right', 'right')), el('div', {}, button('»', 'Dash', 'dash'), button('▲', 'Jump', 'jump')));
+  const tool = (text, name, f) => { const b = el('button', { type: 'button', className: 'btn', textContent: text, title: name, onclick: () => { f(); box.focus(); } }); b.setAttribute('aria-label', name); return b; };
+  const faces = el('div', { className: 'wfaces', hidden: true }, ...SPOTS.map((t, i) => tool(t, `Show ${t}`, () => { faces.hidden = true; emote(i); })));
+  const tools = el('div', { className: 'wtools' }, faces, el('div', {}, tool('😀', 'Emotes (1 to 6)', () => faces.hidden = !faces.hidden), tool('↺', 'Back to the checkpoint (R)', () => again()), tool('⌂', 'Back to the plaza (H)', () => home())));
+  const box = el('div', { id: 'world', tabIndex: -1 }, c, top, tools, pads); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '2D world');
   const parts = ['plog', 'pstate', 'pform'].map($), homes = parts.map(p => { const mark = document.createComment(''); p.before(mark); return mark; }); // the real chat moves in here and goes back after
   top.append(el('div', { className: 'whead' }, info, ...(o.powers ? [el('button', { type: 'button', className: 'btn', textContent: 'Powers', onclick: o.powers })] : []), el('button', { type: 'button', className: 'btn', textContent: 'Leave', onclick: () => close(true) })), ...parts);
   const rest = [...document.querySelectorAll('body > header, body > main, body > footer')]; rest.forEach(e => e.inert = true); document.body.append(box); box.focus(); $('plog').scrollTop = 1e6;
-  let mode = 'normal', set = MODES.normal, until = 0, open = true, raf = 0, last = performance.now(), debt = 0, jumps = 0, batch = [], noted = 0, sent = 0, timer = 0, cam = null, live = false, sprung = 0;
-  const me = { u: o.me, x: 300 + Math.random() * (W - 600), y: 120, vx: 0, vy: 0, face: 1, ground: false, n: 'You', tags: [], say: null, q: [] }; players.set(o.me, me); unknown.add(o.me);
+  let mode = 'normal', set = MODES.normal, until = 0, open = true, raf = 0, last = performance.now(), debt = 0, batch = [], noted = 0, sent = 0, timer = 0, cam = null, live = false, sprung = [], boxed = 0, news = null, waved = 0;
+  const best = (b => OB.map((_, i) => fair(b?.[i]) ? b[i] : 0))(store.get('obby', null)), found = store.get('coins', 0); let coins = Number.isFinite(found) ? found : 0, stars2 = [], boards = OB.map(() => []);
+  const me = { ...M.newBody(...M.START()), u: o.me, n: 'You', tags: [], say: null, q: [] }; players.set(o.me, me); unknown.add(o.me);
   const size = () => 44 * (set.size || 1);
 
   // ---- controls ----
-  const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump' }, key = e => KEY[e.key] || KEY[e.key.toLowerCase()];
-  function press(k) { if (k === 'jump' && !keys.has(k)) jump(); keys.add(k); }
-  function jump() { if (set.frozen || jumps > 1) return; jumps++; me.vy = -760 * (set.jump || 1); me.ground = false; } // twice in the air
+  const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', Shift: 'dash', x: 'dash', ArrowDown: 'drop', s: 'drop' }, key = e => KEY[e.key] || KEY[e.key.toLowerCase()];
+  function press(k) {
+    if (!keys.has(k)) { if (k === 'jump') { if (M.jump(me, set)) puff(me.x, me.y, '#ffffff', 5); } else if (k === 'dash') { if (M.dash(me, set)) puff(me.x, me.y - size() / 2, o.color(o.me), 8); } else if (k === 'drop') M.drop(me); } keys.add(k);
+  }
+  const say2 = (t, col = '#ffd95a') => news = { t, col, end: performance.now() + 3200 };
+  function again() { if (set.frozen) return; M.respawn(me, o.now() / 1000); if (me.run && !me.run.cp) me.run = null; cam = null; }
+  function home() { if (set.frozen) return; me.back = me.run = null; again(); }
+  function emote(i) { const now = Date.now(); if (now - waved < 1000) return; waved = now; me.mood = { t: SPOTS[i], end: performance.now() + 2500 }; if (live) chan.send({ type: 'broadcast', event: 'em', payload: { u: o.me, e: i } }); }
   const typing = e => e.target.closest?.('input,textarea,select,dialog') || e.ctrlKey || e.metaKey || e.altKey;
   const down = e => {
     if (document.querySelector('dialog[open]')) return; if (e.key === 'Escape' && e.target === $('pin')) return box.focus();
-    if (typing(e)) return; const k = key(e); if (k && !(e.key === ' ' && e.target.closest('button'))) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) press(k); } else if (e.key === 'Enter' && !e.target.closest('button,a')) { e.preventDefault(); $('pin').focus(); }
+    if (typing(e)) return; if (!e.repeat && e.key.length === 1) { if (e.key.toLowerCase() === 'r') return again(); if (e.key.toLowerCase() === 'h') return home(); if (/[1-6]/.test(e.key)) return emote(e.key - 1); } const k = key(e); if (k && !(e.key === ' ' && e.target.closest('button'))) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) press(k); } else if (e.key === 'Enter' && !e.target.closest('button,a')) { e.preventDefault(); $('pin').focus(); }
   }, up = e => { const k = key(e); if (k) keys.delete(k); }, still = () => keys.clear();
   addEventListener('keydown', down, true); addEventListener('keyup', up); addEventListener('blur', still); $('pin').addEventListener('focus', still); c.onpointerdown = () => box.focus();
 
   // ---- you ----
-  function step() {
-    const dir = set.frozen ? 0 : (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0), half = size() / 2, was = me.y; if (dir) me.face = dir;
-    me.vx += (dir * 330 * (set.run || 1) - me.vx) * (me.ground ? .25 : .12); if (Math.abs(me.vx) < 2) me.vx = 0;
-    me.vy = Math.min(1100, me.vy + 1900 * (set.g || 1) * TICK); me.x = Math.max(half, Math.min(W - half, me.x + me.vx * TICK)); me.y += me.vy * TICK; me.ground = false;
-    if (me.vy >= 0) for (const [px, py, w] of [...PLATFORMS, [0, FLOOR, W]]) if (was <= py + .01 && me.y >= py && me.x > px - half * .6 && me.x < px + w + half * .6) { me.y = py; me.vy = 0; me.ground = true; jumps = 0; break; } // solid from above only
-    if (me.ground) for (const [px, py] of PADS) if (me.y === py && Math.abs(me.x - px) < 45 && !set.frozen) { me.vy = -1350 * (set.g ? .7 : 1); me.ground = false; jumps = 1; sprung = performance.now(); }
+  const puff = (px, py, col, n) => { if (still3) return; for (let i = 0; i < n && stars2.length < 120; i++) stars2.push({ x: px, y: py, vx: (Math.random() - .5) * 260, vy: -Math.random() * 200, col, life: .5 }); };
+  const still3 = calm.matches || !prefs.motion;
+  function step(t) {
+    const from = [me.x, me.y - size() / 2];
+    for (const [what, a, b, ok] of M.step(me, keys, set, t)) {
+      if (what === 'coin') { coins++; store.set('coins', coins); puff(...from, '#ffd95a', 4); }
+      else if (what === 'die') { puff(...from, o.color(o.me), 18); cam = null; }
+      else if (what === 'portal') cam = null; else if (what === 'pad') sprung = [a, performance.now()];
+      else if (what === 'gate') say2(`${OB[a].name}: go!`, OB[a].color); else if (what === 'checkpoint') { say2(`Checkpoint ${a} of ${b}`, '#93eaae'); puff(...from, '#93eaae', 10); }
+      else if (what === 'finish') {
+        const record = ok && fair(b) && (!best[a] || b < best[a]); say2(!ok ? `You finished ${OB[a].name}! (No time: you skipped a part, or the world was changed)` : `${OB[a].name} in ${clockText(b)}${record ? '. New best!' : ''}`, OB[a].color); for (let i = 0; i < 3; i++) puff(me.x, me.y - 60, ['#ffd95a', '#ff9ab3', '#86ccff'][i], 14);
+        if (ok) { emit('obby', { n: a }); if (record) { best[a] = Math.round(b * 10) / 10; store.set('obby', best); } if (live && fair(b)) { if (record) chan.track({ b: best }); chan.send({ type: 'broadcast', event: 'win', payload: { u: o.me, o: a, t: Math.round(b * 10) / 10 } }); } }
+      }
+    }
+    if (me.vy > 150 && !set.frozen) for (const p of players.values()) if (p !== me && Math.abs(p.x - me.x) < size() * .75 && me.y > p.y - size() * 1.15 && me.y < p.y - size() * .55) { me.vy = -680; me.jumps = 1; me.dash = true; puff(me.x, me.y, '#ffffff', 5); break; } // bounce off someone's head
   }
   function record(now) {
     if (now - noted < NOTE) return; noted = now; const p = [Math.round(me.x), Math.round(me.y)], l = me.l;
@@ -62,13 +82,17 @@ export function openWorld(o) {
     for (let i = 0; i + 1 < p.length; i += 2) q.q.push([Math.max(0, Math.min(W, p[i])), Math.max(-2000, Math.min(H, p[i + 1]))]);
     if (q.q.length > 100) q.q.splice(0, q.q.length - 20);
   });
-  const online = new Set(); let asked = 0;
+  chan.on('broadcast', { event: 'em' }, ({ payload }) => { const p = players.get(payload?.u); if (p && p !== me && SPOTS[payload.e]) p.mood = { t: SPOTS[payload.e], end: performance.now() + 2500 }; });
+  chan.on('broadcast', { event: 'win' }, ({ payload }) => { const p = players.get(payload?.u), b = OB[payload?.o]; if (p && p !== me && b && fair(payload.t) && !(p.won > Date.now() - 4000)) { p.won = Date.now(); say2(`${p.n} finished ${b.name} in ${clockText(payload.t)}`, b.color); } });
+  const known = new Map(), online = new Set(); let asked = 0;
   chan.on('presence', { event: 'sync' }, () => {
-    const now = Object.keys(chan.presenceState()), fresh = now.some(u => u !== o.me && !online.has(u)); online.clear(); now.forEach(u => online.add(u));
+    const st = chan.presenceState(), now = Object.keys(st), fresh = now.some(u => u !== o.me && !online.has(u)); online.clear(); now.forEach(u => online.add(u));
     for (const u of players.keys()) if (u !== o.me && !online.has(u)) players.delete(u); if (fresh) hello(1000 + online.size * 100); count();
+    boards = OB.map((_, i) => now.map(u => [u, u === o.me ? best[i] : st[u].at(-1)?.b?.[i]]).filter(([, v]) => fair(v)).sort((a, b) => a[1] - b[1]).slice(0, 3)); // the best times of whoever is here
+    for (const [u] of boards.flat()) if (!players.has(u) && !known.has(u)) { known.set(u, '…'); unknown.add(u); names(); }
   });
-  chan.subscribe(s => { if (!open) return; live = s === 'SUBSCRIBED'; if (live) { chan.track({}); hello(100); names(); } count(); });
-  const names = () => { clearTimeout(asked); asked = setTimeout(async () => { const ids = [...unknown]; if (!ids.length || !open) return; unknown.clear(); try { for (const w of await o.who(ids)) { const p = players.get(w.u); if (p) { p.n = realName(w.n) ? w.n : 'Someone'; p.role = w.r; p.tag = w.g; p.look = w.s; } } } catch { ids.forEach(u => unknown.add(u)); if (open) setTimeout(names, 5000); } }, 300); };
+  chan.subscribe(s => { if (!open) return; live = s === 'SUBSCRIBED'; if (live) { chan.track(best.some(Boolean) ? { b: best } : {}); hello(100); names(); } count(); });
+  const names = () => { clearTimeout(asked); asked = setTimeout(async () => { const ids = [...unknown]; if (!ids.length || !open) return; unknown.clear(); try { for (const w of await o.who(ids)) { known.set(w.u, realName(w.n) ? w.n : 'Someone'); const p = players.get(w.u); if (p) { p.n = realName(w.n) ? w.n : 'Someone'; p.role = w.r; p.tag = w.g; p.look = w.s; } } } catch { ids.forEach(u => unknown.add(u)); if (open) setTimeout(names, 5000); } }, 300); };
   function replay(p, dt) {
     if (!p.q.length) { p.t = 0; return; } const speed = Math.max(1, p.q.length * NOTE / 1000 / (gap() / 1000 + .4)); p.t = (p.t || 0) + dt * speed * 1000; // catches up if it falls behind
     while (p.q.length && p.t >= NOTE) { [p.x, p.y] = p.q.shift(); p.t -= NOTE; p.from = null; }
@@ -76,19 +100,15 @@ export function openWorld(o) {
   }
 
   // ---- drawing ----
-  const DPR = Math.min(2, devicePixelRatio || 1); let vw = 0, vh = 0; const fit = () => { vw = innerWidth; vh = innerHeight; c.width = vw * DPR; c.height = vh * DPR; }; fit(); addEventListener('resize', fit);
+  const DPR = Math.min(2, devicePixelRatio || 1); let vw = 0, vh = 0; const fit = () => { vw = box.clientWidth; vh = box.clientHeight; if (c.width !== Math.round(vw * DPR) || c.height !== Math.round(vh * DPR)) { c.width = Math.round(vw * DPR); c.height = Math.round(vh * DPR); } }; fit(); const sizes = new ResizeObserver(() => { fit(); boxed = 0; }); sizes.observe(box); sizes.observe(top);
+  let low = 60; const began = performance.now(), touch = matchMedia('(pointer:coarse)').matches || /phone|tablet/.test(document.documentElement.dataset.screen || '');
   const stars = Array.from({ length: 70 }, (_, i) => [(i * 7919) % 1000 / 1000, (i * 104729) % 700 / 1000, 1 + i % 3 * .6]), font = "Figtree, system-ui, sans-serif";
   const pill = (px, py, w, h, r) => { x.beginPath(); x.roundRect(px, py, w, h, r); };
   function draw(now) {
-    const z = Math.max(.55, Math.min(1.15, Math.min(vw / 620, vh / 700))), w = vw / z, h = vh / z, tx = Math.max(0, Math.min(W - w, me.x - w / 2)), ty = Math.min(H - h, me.y - h * .62); cam ??= [tx, ty]; cam[0] += (tx - cam[0]) * .14; cam[1] += (ty - cam[1]) * .14; const cx = w > W ? (W - w) / 2 : cam[0], cy = cam[1];
-    x.setTransform(DPR, 0, 0, DPR, 0, 0); const sky = x.createLinearGradient(0, 0, 0, vh); sky.addColorStop(0, '#101c3d'); sky.addColorStop(.6, '#2c4a78'); sky.addColorStop(1, '#6b7fae'); x.fillStyle = sky; x.fillRect(0, 0, vw, vh);
-    x.fillStyle = '#fff'; for (const [sx, sy, r] of stars) { x.globalAlpha = .35 + .3 * Math.sin(now / 900 + sx * 40); x.fillRect(sx * vw, sy * vh, r, r); } x.globalAlpha = 1;
-    x.setTransform(DPR * z, 0, 0, DPR * z, 0, 0);
-    for (const [far, col, base, amp] of [[.25, '#26406b', 330, 70], [.5, '#1f4a5c', 210, 50]]) { x.fillStyle = col; x.beginPath(); x.moveTo(0, h); for (let i = 0; i <= w + 40; i += 40) x.lineTo(i, H - cy * far - base - 330 * (1 - far) + Math.sin((i + cx * far) / 190) * amp + Math.sin((i + cx * far) / 77) * amp * .3 - H * (far ? 0 : 1) + (h - 700) * .5); x.lineTo(w + 40, h); x.fill(); }
-    x.translate(-cx, -cy);
-    x.fillStyle = '#17332a'; x.fillRect(cx - 5, FLOOR, w + 10, 2000); x.fillStyle = '#4fae74'; x.fillRect(cx - 5, FLOOR, w + 10, 12);
-    for (const [px, py, pw] of PLATFORMS) { x.fillStyle = '#17332a'; pill(px, py, pw, 26, 9); x.fill(); x.fillStyle = '#4fae74'; pill(px, py, pw, 11, 6); x.fill(); }
-    for (const [px, py] of PADS) { x.fillStyle = '#ff9ab3'; const up = now - sprung < 180 && Math.abs(me.x - px) < 200 ? 16 : 0; pill(px - 45, py - 12 - up, 90, 12, 6); x.fill(); x.fillStyle = '#a34a63'; x.fillRect(px - 30, py - up, 60, up); }
+    const z = Math.max(.55, Math.min(1.15, Math.min(vw / 620, vh / 700))), w = vw / z, h = vh / z, tx = Math.max(0, Math.min(W - w, me.x - w / 2)), low2 = touch && vh > 480 ? 112 : 0, ty = Math.min(H - h + low2 / z, me.y - (low + (vh - low - low2) * .62) / z); // you stay in the part that the chat and the buttons leave free
+     cam ??= [tx, ty]; cam[0] += (tx - cam[0]) * .14; cam[1] += (ty - cam[1]) * .14; const cx = w > W ? (W - w) / 2 : cam[0], cy = cam[1];
+    scenery(x, { now, t: o.now() / 1000, vw, vh, DPR, z, w, h, cx, cy, me, sprung, boards, name: u => u === o.me ? me.n : players.get(u)?.n || known.get(u) || '…', stars, pill, font });
+    const dt2 = TICK; stars2 = stars2.filter(p => (p.life -= dt2) > 0); for (const p of stars2) { p.vy += 500 * dt2; p.x += p.vx * dt2; p.y += p.vy * dt2; x.globalAlpha = Math.min(1, p.life * 3); x.fillStyle = p.col; x.fillRect(p.x - 3, p.y - 3, 6, 6); } x.globalAlpha = 1;
     const all = [...players.values()].filter(p => p !== me); all.push(me); const s = size();
     for (const p of all) {
       const bob = Math.sin(now / 260 + p.x / 30) * 1.2; x.fillStyle = o.color(p.u); pill(p.x - s / 2, p.y - s + bob, s, s - bob, s * .32); x.fill(); if (p === me) { x.lineWidth = 2.5; x.strokeStyle = '#fff'; x.stroke(); }
@@ -98,16 +118,21 @@ export function openWorld(o) {
     for (const p of all) { // names and bubbles over everything
       let y = p.y - s - 16; x.font = `700 14px ${font}`; const t = [p.role === 'owner' ? ['OWNER', '#ffd95a'] : p.role === 'mod' ? ['MOD', '#9fd0ff'] : null, p.tag ? [p.tag, KINDS[kindOf(p.look)][1]] : null].filter(Boolean), nw = x.measureText(p.n).width; x.fillStyle = '#0009'; pill(p.x - nw / 2 - 7, y - 11, nw + 14, 21, 8); x.fill(); x.fillStyle = '#fff'; x.fillText(p.n, p.x, y);
       if (t.length) { y -= 21; x.font = `800 11px ${font}`; const ws = t.map(([k]) => x.measureText(k).width + 14); let q = p.x - (ws.reduce((a, b) => a + b) + 4 * (t.length - 1)) / 2; t.forEach(([k, col], i) => { x.fillStyle = col; pill(q, y - 8, ws[i], 16, 8); x.fill(); x.fillStyle = '#10211c'; x.fillText(k, q + ws[i] / 2, y + .5); q += ws[i] + 4; }); }
+      if (p.mood && now < p.mood.end) { x.font = `800 30px ${font}`; x.fillStyle = '#ffd95a'; x.fillText(p.mood.t, p.x, y - 32 - Math.abs(Math.sin(now / 160)) * 8); }
       if (p.say && now < p.say.end) { x.font = `600 15px ${font}`; const bw = Math.max(...p.say.lines.map(l => x.measureText(l).width)) + 22, bh = p.say.lines.length * 19 + 14, by = y - 18 - bh; x.fillStyle = '#fff'; pill(p.x - bw / 2, by, bw, bh, 12); x.fill(); x.beginPath(); x.moveTo(p.x - 6, by + bh - 1); x.lineTo(p.x + 6, by + bh - 1); x.lineTo(p.x, by + bh + 7); x.fill(); x.fillStyle = '#10211c'; p.say.lines.forEach((l, i) => x.fillText(l, p.x, by + 17 + i * 19)); }
     }
+    // on the glass: the time of your run, coins, and news
+    x.setTransform(DPR, 0, 0, DPR, 0, 0); if (now - boxed > 500) { boxed = now; low = top.getBoundingClientRect().bottom; } const line = (t, yy, col, f) => { x.font = f; const tw = Math.min(vw - 24, x.measureText(t).width + 26); x.fillStyle = '#0b1814d9'; pill(vw / 2 - tw / 2, yy, tw, 30, 15); x.fill(); x.fillStyle = col; x.fillText(t, vw / 2, yy + 16, vw - 40); };
+    const run = me.run; line(run ? `${OB[run.o].name}  ${clockText(Math.max(0, o.now() / 1000 - run.t0))}  ·  ${run.cp}/${OB[run.o].at.length}${run.odd ? '  ·  no time' : best[run.o] ? `  ·  best ${clockText(best[run.o])}` : ''}` : `${coins} coin${coins === 1 ? '' : 's'}`, low + 10, run ? OB[run.o].color : '#ffd95a', `700 15px ${font}`);
+    if (news && now < news.end) line(news.t, low + 46, news.col, `800 16px ${font}`); else if (now - began < 14000) line(touch ? '» dashes. Slide down walls and jump off them.' : 'X or Shift: dash · S: drop down · R: checkpoint · jump off walls', low + 46, '#f4f2e8', `600 14px ${font}`);
   }
   function frame(now) {
-    if (!open) return; raf = requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; for (debt += dt; debt >= TICK; debt -= TICK) step();
+    if (!open) return; raf = requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; for (debt += dt; debt >= TICK; debt -= TICK) step(o.now() / 1000 - debt);
     record(now); for (const p of players.values()) if (p !== me) replay(p, dt); draw(now);
   }
   const count = () => { const left = Math.max(0, Math.ceil((until - o.now()) / 60000)); info.textContent = [live ? `${Math.max(1, online.size)} here` : 'Connecting…', NAMES[mode], until && left < 100 ? `${left} min left` : ''].filter(Boolean).join(' · '); }, clock = setInterval(count, 10000);
   function close(byMe) {
-    if (!open) return; open = false; cancelAnimationFrame(raf); clearInterval(clock); clearTimeout(timer); clearTimeout(asked); o.rt.removeChannel(chan); removeEventListener('keydown', down, true); removeEventListener('keyup', up); removeEventListener('blur', still); removeEventListener('resize', fit); $('pin').removeEventListener('focus', still);
+    if (!open) return; open = false; cancelAnimationFrame(raf); clearInterval(clock); clearTimeout(timer); clearTimeout(asked); o.rt.removeChannel(chan); removeEventListener('keydown', down, true); removeEventListener('keyup', up); removeEventListener('blur', still); sizes.disconnect(); $('pin').removeEventListener('focus', still);
     parts.forEach((p, i) => homes[i].replaceWith(p)); rest.forEach(e => e.inert = false); box.remove(); $('plog').scrollTop = 1e6; o.onleave(byMe);
   }
   raf = requestAnimationFrame(frame);
@@ -115,7 +140,7 @@ export function openWorld(o) {
     close, at: () => `${Math.round(me.x)},${Math.max(0, Math.round(me.y))}`,
     update(w) { mode = MODES[w.mode] ? w.mode : 'normal'; set = MODES[mode]; until = w.until; count(); },
     rename(u) { if (players.has(u)) { unknown.add(u); names(); } },
-    act({ k, at, u }) { if (k === 'launch') { me.vy = -1700; me.ground = false; jumps = 1; } else if (k === 'bring' && u !== o.me && /^\d+,\d+$/.test(at)) { const [ax, ay] = at.split(',').map(Number); me.x = Math.max(30, Math.min(W - 30, ax + Math.random() * 160 - 80)); me.y = Math.min(FLOOR, ay) - 60; me.vx = me.vy = 0; } },
+    act({ k, at, u }) { if (k === 'launch') { me.vy = -1700; me.ground = false; me.on = null; me.jumps = 1; if (me.run) me.run.odd = true; } else if (k === 'bring' && u !== o.me && /^\d+,\d+$/.test(at)) { const [ax, ay] = at.split(',').map(Number); me.x = Math.max(30, Math.min(W - 30, ax + Math.random() * 160 - 80)); me.y = Math.min(FLOOR, ay) - 60; me.vx = me.vy = 0; me.on = null; me.ground = false; me.run = me.back = null; } },
     say(u, t) {
       const p = players.get(u); if (!p) return; x.font = `600 15px ${font}`; const lines = ['']; const long = [...t].length > 120 ? [...t].slice(0, 118).join('') + '…' : t;
       for (let w of long.split(' ')) { while (x.measureText(w).width > 230) { let n = w.length; while (n > 1 && x.measureText(w.slice(0, n)).width > 230) n--; lines.push(w.slice(0, n)); w = w.slice(n); } const l = lines.at(-1); if (l && x.measureText(`${l} ${w}`).width > 230) lines.push(w); else lines[lines.length - 1] = l ? `${l} ${w}` : w; }

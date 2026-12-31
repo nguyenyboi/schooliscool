@@ -45,6 +45,7 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/looks.js`, `supabase/tags.sql`, `supabase/looks.sql` | Chat profiles: tags and their styles, name colors, pictures, and the card you get by clicking someone |
 | `js/names.js`, `supabase/names.sql` | Picking a chat name, and the list of what isn't allowed in one |
 | `js/world.js`, `js/music.js`, `supabase/world.sql` | The 2D world, and music for everyone |
+| `js/worldmap.js`, `js/worldart.js` | The world's map, obbies and movement, and how it's drawn |
 | `js/ai.js` | Loads and runs the AI |
 | `js/prefs.js`, `js/settings.js` | Saved settings, and the Settings tab |
 | `model/` | SmolLM2-360M-Instruct (Q4_K_M GGUF), split into 45 MB parts for GitHub |

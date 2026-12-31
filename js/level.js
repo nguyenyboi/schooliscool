@@ -8,7 +8,7 @@ const RANKS = [[1, 'New kid'], [3, 'Hall walker'], [5, 'Button masher'], [8, 'Lu
 const rank = l => RANKS.findLast(r => l >= r[0])[1];
 const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-const BLANK = { xp: 0, streak: 0, last: '', games: [], rounds: 0, bests: 0, chats: 0, asks: 0, quiz: 0, tools: [], dailies: 0, searches: 0, got: [], daily: null };
+const BLANK = { xp: 0, streak: 0, last: '', games: [], rounds: 0, bests: 0, chats: 0, asks: 0, quiz: 0, obbies: [], tools: [], dailies: 0, searches: 0, got: [], daily: null };
 const me = { ...BLANK, ...store.get('me', {}) };
 addEventListener('storage', e => { if (e.key === 'sic_me' && e.newValue) { Object.assign(me, store.get('me', {})); draw(); } }); // played in another window or tab
 
@@ -23,6 +23,7 @@ const AWARDS = [
   ['q5', 'Human calculator', 'Say "quiz me" in chat and get 5 right', () => me.quiz, 5], ['q50', 'Math legend', 'Get 50 of them right', () => me.quiz, 50],
   ['c20', 'Chatty', 'Send 20 chat messages', () => me.chats, 20], ['c200', 'Seventh member', 'Send 200 chat messages', () => me.chats, 200],
   ['a1', 'Hello, computer', 'Ask the offline AI something', () => me.asks, 1], ['t5', 'Handy', 'Use 5 different tools', () => me.tools.length, 5], ['t15', 'Whole toolbox', 'Use 15 different tools', () => me.tools.length, 15],
+  ['o1', 'Parkour', 'Finish an obby in the 2D world', () => me.obbies.length, 1], ['o3', 'Obby master', 'Finish all three obbies', () => me.obbies.length, 3],
   ['f1', 'Shortcut', 'Open something from search', () => me.searches, 1],
   ['l10', 'Double digits', 'Reach level 10', () => levelOf(me.xp), 10],
 ];
@@ -74,6 +75,7 @@ const ON = {
   },
   chat() { const d = daily(); me.chats++; if (d.chatXp < 40) { d.chatXp += 2; add(2); } step('chats'); },
   ask() { me.asks++; add(3); },
+  obby({ n }) { if (me.obbies.includes(n)) return add(5); me.obbies.push(n); add(40); },
   quiz() { me.quiz++; add(15); step('quiz'); },
   tool({ name }) { if (me.tools.includes(name)) return; me.tools.push(name); add(10); },
   search() { me.searches++; },
