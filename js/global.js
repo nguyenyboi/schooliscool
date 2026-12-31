@@ -9,6 +9,7 @@ import { look, mine as self, back } from './gate.js';
 import { openPowers, power, tag, why as failed } from './powers.js';
 import { effect } from './notice.js';
 import { openWorld } from './world.js';
+import './disco.js';
 import { pickName, nameWhy } from './names.js';
 import { editLook, card, colorOf, picOf } from './looks.js';
 import { avatar, clock as when, group, reactions, reactRow, quote, flash, emojiButton, answering, jumper } from './bubble.js';

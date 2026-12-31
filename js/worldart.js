@@ -14,26 +14,28 @@ const LIGHTS = {}, light = c => LIGHTS[c] ??= (() => { const v = document.create
 const shine = (x, c, px, py, rx, ry = rx) => { x.globalCompositeOperation = 'lighter'; x.drawImage(light(c), px - rx, py - ry, rx * 2, ry * 2); x.globalCompositeOperation = 'source-over'; };
 
 // Someone in the world: leans when running, stretches in the air, squashes on landing, blinks, and leaves a trail when fast.
-const FEEL = new WeakMap(); let shade = null, shadeOf = 0;
+const still0 = () => calm.matches || !prefs.motion, FEEL = new WeakMap(); let shade = null, shadeOf = 0;
 export function person(x, p, { s, now, dt, col, mine, pic, font, pill, alpha = 1 }) {
-  const joke = p.joke && now < p.joke.end ? p.joke.k : ''; if (joke === 'tiny') s *= .5; else if (joke === 'giant') s *= 2.2;
+  const joke = p.joke && now < p.joke.end ? p.joke.k : ''; if (joke === 'tiny') s *= .5; else if (joke === 'giant') s *= 2.2; const rainbow = p.rainbow > now, crown = p.crown > now; if (rainbow) col = `hsl(${(still0() ? 0 : now / 14) % 360} 85% 68%)`;
   const still = calm.matches || !prefs.motion; let f = FEEL.get(p); if (!f) FEEL.set(p, f = { x: p.x, y: p.y, vx: 0, vy: 0, q: 0, qv: 0, trail: [], seed: Math.random() * 4000 });
   const d = Math.max(.001, dt), far = Math.hypot(p.x - f.x, p.y - f.y) > 160, k = 1 - Math.exp(-dt * 22), nx = far ? 0 : (p.x - f.x) / d, ny = far ? 0 : (p.y - f.y) / d, fell = f.vy;
   f.vx += (nx - f.vx) * k; f.vy += (ny - f.vy) * k; f.x = p.x; f.y = p.y; if (far) f.trail = [];
   if (fell > 260 && ny < 60) { f.qv += Math.min(5, fell / 190); f.vy = 0; } f.qv += (-f.q * 420 - f.qv * 20) * Math.min(.03, dt); f.q += f.qv * Math.min(.03, dt);
-  const fast = Math.hypot(f.vx, f.vy); if (!still && fast > 620) f.trail.push({ x: p.x, y: p.y, l: 1 }); f.trail = f.trail.filter(t => (t.l -= dt * 4.5) > 0).slice(-14);
-  x.fillStyle = col; for (const t of f.trail) { x.globalAlpha = t.l * .32; const w = s * (.55 + .4 * t.l); pill(t.x - w / 2, t.y - s / 2 - w / 2, w, w, w * .32); x.fill(); } x.globalAlpha = 1;
+  const fast = Math.hypot(f.vx, f.vy); if (!still && fast > (rainbow ? 60 : 620)) f.trail.push({ x: p.x, y: p.y, l: 1, c: col }); f.trail = f.trail.filter(t => (t.l -= dt * 4.5) > 0).slice(-14);
+  x.fillStyle = col; for (const t of f.trail) { x.fillStyle = t.c; x.globalAlpha = t.l * .32; const w = s * (.55 + .4 * t.l); pill(t.x - w / 2, t.y - s / 2 - w / 2, w, w, w * .32); x.fill(); } x.globalAlpha = 1;
   const flat = Math.abs(f.vy) < 25, run = flat && Math.abs(f.vx) > 40, sy = still ? 1 : 1 + Math.min(.16, Math.abs(f.vy) / 4200) - Math.max(-.12, Math.min(.3, f.q)) + (flat ? Math.sin(now / (run ? 55 : 380) + f.seed) * (run ? .035 : .018) : 0), sx = 1 / Math.max(.6, sy);
   if (flat) { x.fillStyle = '#0004'; x.beginPath(); x.ellipse(p.x, p.y + 1, s * .5 * sx, 4, 0, 0, 7); x.fill(); }
   if (shadeOf !== s) { shadeOf = s; shade = x.createLinearGradient(0, -s, 0, 0); shade.addColorStop(0, '#ffffff66'); shade.addColorStop(.35, '#ffffff10'); shade.addColorStop(1, '#00000038'); }
-  x.save(); x.translate(p.x, p.y); x.globalAlpha = alpha; if (joke === 'spin' && !still) { x.translate(0, -s / 2); x.rotate(now / 90); x.translate(0, s / 2); } else x.rotate(still ? 0 : Math.max(-.16, Math.min(.16, f.vx / 3600))); x.scale(sx, sy);
+  x.save(); x.translate(p.x, p.y); x.globalAlpha = alpha; if (joke === 'spin' && !still) { x.translate(0, -s / 2); x.rotate(now / 90); x.translate(0, s / 2); } else if ((joke === 'dance' || flat && Math.abs(f.vx) < 40 && document.documentElement.hasAttribute('data-disco')) && !still) { x.translate(Math.sin(now / 170 + f.seed) * s * .14, -Math.abs(Math.sin(now / 170 + f.seed)) * s * .3); x.rotate(Math.sin(now / 170 + f.seed) * .3); } else x.rotate(still ? 0 : Math.max(-.16, Math.min(.16, f.vx / 3600))); x.scale(sx, sy);
   if (joke === 'chicken') { x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.font = `${Math.round(s * 1.1)}px ${font}`; x.fillStyle = '#000'; x.scale(-(p.face || 1), 1); x.fillText('🐔', 0, -s * .06); x.restore(); return slapping(); }
   pill(-s / 2, -s, s, s, s * .32); x.fillStyle = col; x.fill(); x.fillStyle = shade; x.fill(); if (mine) { x.lineWidth = 2.5; x.strokeStyle = '#fff'; x.stroke(); }
   x.fillStyle = '#ffffff55'; x.beginPath(); x.ellipse(-s * .2, -s * .87, s * .16, s * .045, -.12, 0, 7); x.fill();
   const face = p.face || 1, look = Math.max(-1, Math.min(1, f.vy / 700)) * s * .05, shut = !still && (now + f.seed) % 3600 < 130 ? .12 : 1; x.fillStyle = '#10211c'; for (const e of [-.15, .15]) { x.beginPath(); x.ellipse(e * s + .09 * s * face, -s * .6 + look, s * .07, s * .12 * shut, 0, 0, 7); x.fill(); } if (shut === 1) { x.fillStyle = '#fff'; for (const e of [-.15, .15]) { x.beginPath(); x.arc(e * s + .11 * s * face, -s * .645 + look, s * .024, 0, 7); x.fill(); } }
   x.textAlign = 'center'; x.textBaseline = 'middle'; if (pic) { x.fillStyle = '#10211c'; x.font = `${Math.round(s * .4)}px ${font}`; x.fillText(pic, 0, -s * .22); } else { x.strokeStyle = '#10211c'; x.lineWidth = s * .05; x.lineCap = 'round'; x.beginPath(); x.arc(.07 * s * face, -s * .38, s * .08, .35, Math.PI - .35); x.stroke(); }
   if (joke === 'freeze') { x.fillStyle = '#9fe4ff88'; pill(-s * .62, -s * 1.12, s * 1.24, s * 1.14, 8); x.fill(); x.lineWidth = 2; x.strokeStyle = '#e4f8ff'; x.stroke(); }
-  x.restore(); slapping();
+  if (crown) { x.fillStyle = '#ffd95a'; x.beginPath(); x.moveTo(-s * .3, -s * .97); x.lineTo(-s * .34, -s * 1.3); x.lineTo(-s * .15, -s * 1.13); x.lineTo(0, -s * 1.38); x.lineTo(s * .15, -s * 1.13); x.lineTo(s * .34, -s * 1.3); x.lineTo(s * .3, -s * .97); x.fill(); }
+  if (p.coil) { const c = ['', '#b69cff', '#ff9a4d', '#ffe36b'][p.coil], hx = s * .56 * face; x.strokeStyle = c; x.lineWidth = s * .06; x.lineCap = 'round'; x.beginPath(); for (let i = 0; i <= 24; i++) x.lineTo(hx + Math.sin(i * .9) * s * .1, -s * .1 - i * s * .021); x.stroke(); }
+  x.restore(); if (p.god) { x.save(); const gy = p.y - s / 2, r = s * .92 + (still ? 0 : Math.sin(now / 300) * 2); x.fillStyle = '#7fd4ff22'; x.strokeStyle = '#a8e4ffcc'; x.lineWidth = 2.5; x.beginPath(); x.arc(p.x, gy, r, 0, 7); x.fill(); x.stroke(); x.restore(); } slapping();
   function slapping() { // a hand that swings past
     const k = p.slap ? (now - p.slap.at) / 360 : 1; if (k >= 1 || k < 0) return; const d = p.slap.f; x.save(); x.translate(p.x + d * s * (.2 + 1.15 * Math.sin(k * Math.PI)), p.y - s * (.95 - .6 * k)); x.scale(d, 1); x.rotate(-.9 + k * 1.9); x.font = `${Math.round(s * .95)}px ${font}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#000'; x.fillText('✋', 0, 0); x.restore();
   }

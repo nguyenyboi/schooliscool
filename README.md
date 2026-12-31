@@ -34,6 +34,7 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/games2.js`, `js/games3.js` | Newer games: boards, cards and puzzles, then the action ones |
 | `js/human.js` | The "I'm not a robot" check before the site opens, and its puzzles |
 | `js/motion.js` | Smooth movement: cards that lean and slide, covers that grow into their game |
+| `js/disco.js`, `supabase/party.sql` | Disco lights on the whole site, and the owner's gifts in the 2D world |
 | `js/bubble.js` | What both chat rooms share: pictures, replies, reactions, the emoji picker |
 | `js/chat.js`, `js/brain.js` | The bots and their scenes, and how they understand and answer you |
 | `js/people.js` | Random bot names, personalities, and what they say when they join or leave |
@@ -61,7 +62,7 @@ SmolLM2: Apache 2.0. wllama: MIT. Figtree and Cabin Sketch: OFL. Game icons: Twe
 
 ## Chat with real people
 
-It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql`, `supabase/accounts.sql`, `supabase/owner.sql`, `supabase/powers.sql`, `supabase/world.sql`, `supabase/names.sql`, `supabase/refresh.sql`, `supabase/replies.sql`, `supabase/tags.sql`, `supabase/looks.sql` and `supabase/runs.sql`, in that order, in its SQL editor and change those two. Never add a secret or `service_role` key.
+It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql`, `supabase/accounts.sql`, `supabase/owner.sql`, `supabase/powers.sql`, `supabase/world.sql`, `supabase/names.sql`, `supabase/refresh.sql`, `supabase/replies.sql`, `supabase/tags.sql`, `supabase/looks.sql`, `supabase/runs.sql` and `supabase/party.sql`, in that order, in its SQL editor and change those two. Never add a secret or `service_role` key.
 
 The owner has a panel (Owner powers, in Chat and in Settings) to ban, mute, kick people off the whole site, bring them back, pick moderators and see the history. It can also warn people, give out tags and new names, post an announcement on the site, pin a message, turn on slow mode, block words, clear the chat and set off effects. To set the owner, run this in the SQL editor with their chat name:
 

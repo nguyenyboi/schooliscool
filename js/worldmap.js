@@ -67,11 +67,20 @@ export function skip(b, t) {
   b.run.cp = p.cp; b.run.odd = true; b.back = [p.x + p.w / 2, p.y - 1]; respawn(b, t); return p.cp;
 }
 
+function trapped(b, size, t) { // touching a saw, a bar or a laser
+  const wide = size * .4, hit = (x, y, r) => { const nx = Math.max(b.x - wide * .9, Math.min(b.x + wide * .9, x)), ny = Math.max(b.y - size * .92, Math.min(b.y, y)); return (nx - x) ** 2 + (ny - y) ** 2 < r * r; };
+  for (const s of SAWS) if (Math.abs(s.x - b.x) < 300) { const [sx, sy] = spot(s, t); if (hit(sx, sy, s.r)) return true; }
+  for (const s of BARS) if (Math.abs(s.x - b.x) < 300) { const a = t / s.per * Math.PI * 2; for (let r = 14; r <= s.len; r += 11) if (hit(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, 7)) return true; }
+  return LASERS.some(l => firing(l, t) && b.x + wide * .8 > l.x && b.x - wide * .8 < l.x + l.w && b.y > l.y && b.y - size * .9 < l.y + l.h);
+}
+
 // One 60th of a second. keys: a set with 'left' and 'right'; set: the mode the owner picked; t: seconds. Returns what happened, like [['coin'], ['die']].
 export function step(b, keys, set, t) {
-  if (b.free) { // flying: through everything, and nothing hurts
-    const go = (a, z) => ((keys.has(a) ? 1 : 0) - (z.some(k => keys.has(k)) ? 1 : 0)) * 640, vx = go('right', ['left']), vy = -go('jump', ['drop', 'dash']); if (vx) b.face = Math.sign(vx);
-    b.vx += (vx - b.vx) * .18; b.vy += (vy - b.vy) * .18; b.x = Math.max(30, Math.min(W - 30, b.x + b.vx * TICK)); b.y = Math.max(-300, Math.min(FLOOR, b.y + b.vy * TICK)); b.ground = false; b.on = null; b.jumps = 1; b.run = null; return [];
+  if (b.free) { // flying. Walls and traps still count, unless it's noclip
+    const go = (a, z) => ((keys.has(a) ? 1 : 0) - (z.some(k => keys.has(k)) ? 1 : 0)) * 640, vx = set.frozen ? 0 : go('right', ['left']), vy = set.frozen ? 0 : -go('jump', ['drop', 'dash']), size = 44 * (set.size || 1), wide = size * .4; if (vx) b.face = Math.sign(vx);
+    b.vx += (vx - b.vx) * .18; b.vy += (vy - b.vy) * .18; const y0 = b.y; b.x = Math.max(30, Math.min(W - 30, b.x + b.vx * TICK)); b.y = Math.max(-300, Math.min(FLOOR, b.y + b.vy * TICK)); b.ground = false; b.on = null; b.jumps = 1; b.dashing = b.wall = 0; b.run = null;
+    if (!b.noclip) for (const w of WALLS) if (b.x + wide > w.x && b.x - wide < w.x + w.w && b.y > w.y && b.y - size < w.y + w.h) { if (y0 <= w.y + 1) { b.y = w.y; b.vy = 0; } else if (y0 - size >= w.y + w.h - 1) { b.y = w.y + w.h + size; b.vy = 0; } else { b.x = b.x < w.x + w.w / 2 ? w.x - wide : w.x + w.w + wide; b.vx = 0; } }
+    if (!b.noclip && !b.god && t > b.safe && trapped(b, size, t)) { respawn(b, t); return [['die']]; } return [];
   }
   const out = [], size = 44 * (set.size || 1), half = size / 2, wide = half * .8; let dir = set.frozen ? 0 : (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
   for (const [p, at] of b.fell) if (t - at > 3) b.fell.delete(p);
@@ -97,13 +106,8 @@ export function step(b, keys, set, t) {
   }
   if (b.ground && !set.frozen) for (const p of PADS) if (Math.abs(b.y - p.y) < 1 && Math.abs(b.x - p.x) < 45) { b.vy = p.vy * (set.g ? .7 : 1); b.ground = false; b.on = null; b.jumps = 1; if (p.vx) { b.vx = p.vx; b.face = Math.sign(p.vx); b.fly = 1.3; } out.push(['pad', p]); }
   // what hurts
-  const hit = (x, y, r) => { const nx = Math.max(b.x - wide * .9, Math.min(b.x + wide * .9, x)), ny = Math.max(b.y - size * .92, Math.min(b.y, y)); return (nx - x) ** 2 + (ny - y) ** 2 < r * r; };
-  let dead = LAVA.some(l => b.y > l.y && b.x > l.x && b.x < l.x + l.w) || b.y > H + 200;
-  if (!dead && t > b.safe) {
-    for (const s of SAWS) if (Math.abs(s.x - b.x) < 300) { const [sx, sy] = spot(s, t); if (hit(sx, sy, s.r)) dead = true; }
-    for (const s of BARS) if (Math.abs(s.x - b.x) < 300) { const a = t / s.per * Math.PI * 2; for (let r = 14; r <= s.len; r += 11) if (hit(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, 7)) dead = true; }
-    for (const l of LASERS) if (firing(l, t) && b.x + wide * .8 > l.x && b.x - wide * .8 < l.x + l.w && b.y > l.y && b.y - size * .9 < l.y + l.h) dead = true;
-  }
+  if (b.god) for (const l of LAVA) if (b.y > l.y && b.x > l.x && b.x < l.x + l.w) { b.y = l.y; b.vy = 0; b.ground = true; b.jumps = 0; b.dash = true; } // a forcefield walks on lava
+  const dead = b.y > H + 200 || !b.god && (LAVA.some(l => b.y > l.y && b.x > l.x && b.x < l.x + l.w) || t > b.safe && trapped(b, size, t));
   if (dead) { respawn(b, t); out.push(['die']); return out; }
   for (const p of PORTALS) if (b.ground && Math.abs(b.y - p.y) < 2 && Math.abs(b.x - p.x) < 20) { [b.x, b.y] = p.to; b.vx = b.vy = 0; b.run = b.back = null; out.push(['portal']); return out; }
   // start gates, checkpoints and finishes
