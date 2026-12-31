@@ -5,7 +5,7 @@ import { $, el, store } from './util.js';
 import { check, HELP } from './safety.js';
 import { ROLES, newcomer, realName } from './people.js';
 import config, { rpc } from './chat-server.js';
-import { look, mine as self } from './gate.js';
+import { look, mine as self, back } from './gate.js';
 import { openPowers, power, tag, why as failed } from './powers.js';
 import { effect } from './notice.js';
 import { openWorld } from './world.js';
@@ -31,7 +31,7 @@ export function personal(t) {
 export function initPeople(bots) {
   if (!config) return bots; // not set up: only the bots
   const log = $('plog'), state = $('pstate'), input = $('pin');
-  let on = false, tab = store.get('chatside', 'bots'), rt = null, chan = null, starting = null, me = null, secret = '', name = '', admin = false, role = null, label = null, by = false, slowed = false, reason = '', banned = false, closed = false, live = false, reports = [], room = 'global', until = 0, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0, wanted = '';
+  let on = false, tab = store.get('chatside', 'bots'), rt = null, chan = null, starting = null, me = null, secret = '', name = '', admin = false, role = null, label = null, by = false, slowed = false, reason = '', banned = false, closed = false, live = false, reports = [], room = back.room || 'global', until = 0, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0, wanted = '';
   const muted = store.get('muted', {}), shown = new Map(); // message id -> { m, row }
   const left = s => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)) + `:${String(s % 60).padStart(2, '0')}`;
   const say = t => state.textContent = t, now = () => Date.now() + clock;
@@ -91,7 +91,7 @@ export function initPeople(bots) {
 
   // ---- the 2D world ----
   // The owner sent everyone there: the site switches to the global chat and the world opens over it. Leaving lasts until the next teleport.
-  let world = null, away = 0, asking = false;
+  let world = null, away = back.away || 0, asking = false;
   async function teleport(asked) {
     const w = self?.world; $('pworld').hidden = !w || banned; if (!w) return world?.close(); if (world) return world.update(w); if (banned || self.banned || away === w.id || asking) return;
     asking = true;
@@ -111,6 +111,8 @@ export function initPeople(bots) {
     d.onclose = () => { d.remove(); done(ok); }; document.body.append(d); d.showModal(); yes.focus();
   });
   addEventListener('sic-look', () => teleport()); addEventListener('sic-world', e => { if (world) e.detail.at = world.at(); });
+
+  input.value = back.draft || ''; addEventListener('sic-keep', e => Object.assign(e.detail, { away, draft: input.value, room }));
 
   // ---- messages ----
   function add(m) {

@@ -11,6 +11,7 @@ import { initSeason } from './season.js';
 import { logo } from './logos.js';
 import { initLevel, dailyGames } from './level.js';
 import { initSearch } from './search.js';
+import { back } from './gate.js';
 
 // ---- Loading screen ----
 // Goes through these files one at a time. The whole thing takes SECONDS, split unevenly
@@ -125,4 +126,5 @@ const today = () => $('daily').replaceChildren(...dailyGames().map(g => el('butt
 const main = hooks.main; hooks.main = { ...main, show: () => { today(); main.show(); } }; document.addEventListener('visibilitychange', () => { if (!document.hidden && current === 'main') today(); });
 initSearch({ show, play, surprise: () => { show('games'); hooks.games.surprise(); } });
 show(fromHash() || prefs.start); if (current === 'main') hooks.main.show();
+if (back.game && current === 'games') play(back.game); else if (back.proxy && current === 'proxies') $('plaunch').click(); else if (back.y) requestAnimationFrame(() => scrollTo(0, back.y)); // the owner refreshed everyone
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -285,3 +285,4 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
 #powers .every input[type=checkbox]{width:20px}
 #pme .btn{padding:4px 11px;min-height:0;font-size:.82rem;margin-left:8px;vertical-align:middle}#prules .setting{max-width:320px;margin-top:14px}#prules .setting input{width:100%}#pnamesaid{margin:6px 0 4px;font-size:.88rem}#pnamerow[hidden],#pnamesaid[hidden]{display:none}
 .msg .who,#pme{unicode-bidi:isolate;overflow-wrap:anywhere}
+#powerbtn{position:fixed;z-index:58;width:48px;height:48px;padding:0;display:grid;place-items:center;border-radius:50%;border:2px solid #ffd95a;background:var(--panel);font-size:1.4rem;line-height:1;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 6px 20px #0007}#powerbtn:active{cursor:grabbing}#powerbtn:hover{background:var(--raise)}#powerbtn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}#powerbtn[hidden]{display:none}

@@ -1,6 +1,6 @@
 // The panel for the owner and moderators: everyone in the chat, what can be done to them, and the history of it.
 // The server checks who may do what (supabase/owner.sql), so opening this without being one of them does nothing.
-import { el, store } from './util.js';
+import { el, store, emit } from './util.js';
 import config, { rpc } from './chat-server.js';
 import { mine, look } from './gate.js';
 import { ROLES, newcomer } from './people.js';
@@ -8,7 +8,7 @@ import { emojis } from './notice.js';
 
 export const tag = (role, own) => [...(role ? [el('span', { className: `tag ${role}`, textContent: role === 'owner' ? 'OWNER' : 'MOD' })] : []), ...(own ? [el('span', { className: 'tag own', textContent: own })] : [])];
 const TIMES = { 5: '5 minutes', 15: '15 minutes', 60: '1 hour', 360: '6 hours', 1440: '1 day', 10080: '1 week', 43200: '30 days' };
-const DID = { ban: 'banned', unban: 'unbanned', kick: 'kicked from the website', back: 'brought back', mute: 'muted', unmute: 'unmuted', mod: 'made a moderator', unmod: 'no longer a moderator', clear: 'messages deleted', pause: 'Chat paused', open: 'Chat opened', warn: 'warned', tag: 'got a new tag', rename: 'got a new name', notice: 'Announcement changed', pin: 'Pinned message changed', slow: 'Slow mode changed', word: 'Word blocked', unword: 'Word unblocked', wipe: 'Global chat cleared', shout: 'Shouted', tp: 'Everyone teleported', untp: '2D world closed', mode: '2D world changed', song: 'Song played', name: 'changed their name' };
+const DID = { ban: 'banned', unban: 'unbanned', kick: 'kicked from the website', back: 'brought back', mute: 'muted', unmute: 'unmuted', mod: 'made a moderator', unmod: 'no longer a moderator', clear: 'messages deleted', pause: 'Chat paused', open: 'Chat opened', warn: 'warned', tag: 'got a new tag', rename: 'got a new name', notice: 'Announcement changed', pin: 'Pinned message changed', slow: 'Slow mode changed', word: 'Word blocked', unword: 'Word unblocked', wipe: 'Global chat cleared', shout: 'Shouted', tp: 'Everyone teleported', untp: '2D world closed', mode: '2D world changed', song: 'Song played', fresh: 'Everyone refreshed', name: 'changed their name' };
 const call = (fn, args) => rpc(`chat_${fn}`, { p_secret: store.get('chatkey', ''), ...args });
 const when = at => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const btn = (text, onclick, main) => el('button', { type: 'button', className: 'btn' + (main ? ' main' : ''), textContent: text, onclick });
@@ -69,6 +69,7 @@ function everyone() {
     const slow = el('select', { onchange: () => set('slow', slow.value, null, slow.value === '0' ? 'Slow mode is off.' : 'Slow mode is on.') }, ...Object.entries({ 0: 'Off', 5: '5 seconds', 10: '10 seconds', 30: '30 seconds', 60: '1 minute', 300: '5 minutes' }).map(([v, l]) => new Option(l, v))); slow.value = s.slow;
     wrap.replaceChildren(
       el('p', { className: 'muted', textContent: `${s.people} people have joined, ${s.today} here in the last day, ${s.accounts} accounts, ${s.messages} messages, ${s.banned} banned.` }),
+      el('div', { className: 'setting' }, el('span', { textContent: 'Give everyone the newest version of the site' }), el('div', { className: 'acts' }, btn('Refresh everyone', async () => { if (await ask('Refresh everyone?', 'The site reloads for everyone who has it open, you too, and they stay on the tab they\'re on. Games start over, but scores are saved.', 'Refresh everyone')) set('fresh', null, null, 'Refreshing everyone.'); }, true))),
       line('Announcement on the whole website', { maxLength: 200, required: true, value: s.notice?.t || '' }, 'Announce', t => set('notice', t, time.value ? +time.value : null, 'Announced. Everyone sees it within 30 seconds.'), time, ...(s.notice ? [btn('Remove', () => set('notice', '', null, 'Announcement removed.'))] : [])),
       line('Pinned message in the global chat', { maxLength: 200, required: true, value: s.pin || '' }, 'Pin', t => set('pin', t, null, 'Pinned.'), ...(s.pin ? [btn('Unpin', () => set('pin', '', null, 'Unpinned.'))] : [])),
       el('label', { className: 'setting' }, el('span', { textContent: 'Slow mode: time between messages' }), slow),
@@ -119,3 +120,19 @@ export function openPowers(to = 'people') {
   title.textContent = mine?.role === 'owner' ? 'Owner powers' : 'Moderator powers'; const go = { people, everyone, world, music, history }, show = k => { say(''); [...tabs.children].forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); go[k](); };
   tabs.replaceChildren(...[['people', 'People'], ...(mine?.role === 'owner' ? [['everyone', 'Everyone'], ['world', '2D world'], ['music', 'Music']] : []), ['history', 'History']].map(([k, t]) => { const b = btn(t, () => show(k)); b.dataset.k = k; return b; })); if (!box.open) box.showModal(); show(to);
 }
+
+// The owner's button that floats over everything. It can be dragged anywhere (or moved with the arrow keys), and stays where it was left.
+const spot = el('button', { type: 'button', id: 'powerbtn', textContent: '👑', title: 'Owner powers. Drag to move', hidden: true }); spot.setAttribute('aria-label', 'Owner powers'); document.body.append(spot);
+let at = store.get('powerspot', null), grab = null, moved = false; // at: how far across and down the screen, from 0 to 1
+const room = () => [innerWidth - spot.offsetWidth - 12, innerHeight - spot.offsetHeight - 12], fit = (v, max) => Math.max(6, Math.min(max, v));
+function place() { if (spot.hidden) return; const [w, h] = room(); spot.style.left = `${fit(at ? at[0] * w : w, w)}px`; spot.style.top = `${fit(at ? at[1] * h : document.querySelector('header').offsetHeight + 10, h)}px`; }
+const move = (x, y) => { const [w, h] = room(); at = [fit(x, w) / w, fit(y, h) / h]; place(); };
+spot.onmousedown = e => e.preventDefault(); // a game or a text box keeps the keyboard
+spot.onpointerdown = e => { if (e.button) return; const r = spot.getBoundingClientRect(); grab = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top }; moved = false; spot.setPointerCapture(e.pointerId); };
+spot.onpointermove = e => { if (!grab || !moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 6) return; moved = true; move(e.clientX - grab.dx, e.clientY - grab.dy); };
+spot.onpointerup = spot.onpointercancel = () => { if (grab && moved) store.set('powerspot', at); grab = null; };
+spot.onclick = () => { if (moved) return moved = false; emit('pause'); openPowers(); };
+spot.onkeydown = e => { const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; moved = false; if (!d) return; e.preventDefault(); e.stopPropagation(); move(spot.offsetLeft + d[0], spot.offsetTop + d[1]); store.set('powerspot', at); };
+const owns = () => { spot.hidden = mine?.role !== 'owner'; place(); };
+addEventListener('sic-look', owns); addEventListener('resize', place); owns();
+document.addEventListener('fullscreenchange', () => { const f = document.fullscreenElement; (f && f.tagName !== 'IFRAME' ? f : document.body).append(spot); place(); }); // only what's inside the fullscreen part shows

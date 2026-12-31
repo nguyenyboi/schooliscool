@@ -18,6 +18,7 @@ export function initProxies() {
     msg.textContent = 'Loading ' + new URL(url).host;
   };
   frame.onload = () => { if (url) msg.textContent = `Opened ${new URL(url).host}. Blank or an error? Open it in a new tab or try another one.`; };
+  addEventListener('sic-keep', e => { e.detail.proxy = !!url && !$('proxies').hidden; });
   $('ptab').onclick = () => window.open(url, '_blank', 'noopener');
   // Real fullscreen where the browser allows it, otherwise cover the whole page.
   const cover = v => { wrap.classList.toggle('cover', v); $('pexit').hidden = !v; document.documentElement.style.overflow = v ? 'hidden' : ''; };

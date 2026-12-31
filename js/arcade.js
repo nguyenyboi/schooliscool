@@ -108,5 +108,6 @@ export function initGames() {
   addEventListener('keyup', e => { held[e.key] = 0; });
   addEventListener('blur', () => { held = {}; });
   addEventListener('sic', e => { if (e.detail.type === 'pause' && game && !over) setPause(true); });
+  addEventListener('sic-keep', e => { if (!$('browse').hidden) return; const name = G[index][0]; e.detail.game = name; if (game && !over) best(name, score); });
   return { hide: stop, start: n => start(G.findIndex(g => g[0] === n)), surprise: () => start(pick(cards).i) };
 }
