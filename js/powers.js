@@ -12,7 +12,7 @@ const DID = { ban: 'banned', unban: 'unbanned', kick: 'kicked from the website',
 const call = (fn, args) => rpc(`chat_${fn}`, { p_secret: store.get('chatkey', ''), ...args });
 const when = at => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const btn = (text, onclick, main) => el('button', { type: 'button', className: 'btn' + (main ? ' main' : ''), textContent: text, onclick });
-export const why = e => ({ denied: 'You can\'t do that to them.', already: 'That\'s already done.', tag: 'Tags are up to 12 letters and numbers, and can\'t look like OWNER or MOD.', name: 'That name is taken or isn\'t allowed.', word: 'Use 2 to 20 letters and numbers.', full: 'There\'s room for 20 songs. Delete one first.' })[e.code] || 'That didn\'t work. Check your internet and try again.';
+export const why = e => ({ denied: 'You can\'t do that to them.', already: 'That\'s already done.', tag: 'Tags are up to 12 characters, with no bad words, and can\'t look like OWNER or MOD.', name: 'That name is taken or isn\'t allowed.', word: 'Use 2 to 20 letters and numbers.', full: 'There\'s room for 20 songs. Delete one first.' })[e.code] || 'That didn\'t work. Check your internet and try again.';
 
 const box = el('dialog', { id: 'powers' }), title = el('h2', { id: 'powerstitle' }), body = el('div'), said = el('p', { className: 'muted' }), tabs = el('div', { className: 'bar' });
 said.setAttribute('role', 'status'); box.setAttribute('aria-labelledby', 'powerstitle'); box.append(el('div', { className: 'top' }, title, btn('Close', () => box.close())), tabs, said, body); document.body.append(box);

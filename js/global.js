@@ -9,7 +9,7 @@ import { look, mine as self, back } from './gate.js';
 import { openPowers, power, tag, why as failed } from './powers.js';
 import { effect } from './notice.js';
 import { openWorld } from './world.js';
-import { pickName, nameWhy } from './names.js';
+import { pickName, pickTag, nameWhy } from './names.js';
 import { avatar, clock as when, group, reactions, reactRow, quote, flash, emojiButton, answering, jumper } from './bubble.js';
 import './music.js';
 
@@ -52,7 +52,7 @@ export function initPeople(bots) {
     const { RealtimeClient } = await import('../vendor/supabase-realtime.js');
     rt = new RealtimeClient(config.url.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: config.key } });
   })().catch(e => { starting = null; throw e; });
-  function badge() { $('pme').replaceChildren('You are ', el('b', { textContent: name }), ...tag(role, label), el('button', { type: 'button', className: 'btn', textContent: 'Change name', onclick: () => pickName(name) })); $('pme').style.setProperty('--c', color(me)); $('padmin').hidden = !admin; $('ppowers').textContent = role === 'owner' ? 'Owner powers' : 'Moderator powers'; if (admin) owner('reports').catch(() => {}); }
+  function badge() { $('pme').replaceChildren('You are ', el('b', { textContent: name }), ...tag(role, label), el('button', { type: 'button', className: 'btn', textContent: 'Change name', onclick: () => pickName(name) }), el('button', { type: 'button', className: 'btn', textContent: label ? 'Change tag' : 'Add a tag', onclick: () => pickTag(label) })); $('pme').style.setProperty('--c', color(me)); $('padmin').hidden = !admin; $('ppowers').textContent = role === 'owner' ? 'Owner powers' : 'Moderator powers'; if (admin) owner('reports').catch(() => {}); }
   // The owner or a moderator changed something about you: banned, unbanned, muted, made moderator...
   addEventListener('sic-look', () => {
     if (!me || !self?.known) return; const was = banned; clock = self.now - Date.now(); ({ banned, by } = self); reason = self.why; if (self.until) { until = self.until; slowed = false; } else if (!slowed) until = 0;
@@ -78,6 +78,10 @@ export function initPeople(bots) {
     hear('msg', add); hear('del', ({ id }) => gone(id)); hear('flag', ({ id, f }) => { const s = shown.get(id); if (s) { s.m.f = f; judge(id); } if (admin) owner('reports'); });
     hear('closed', p => { closed = p.closed; ready(); }); hear('you', ({ u }) => { if (u === me) look(); });
     hear('site', () => setTimeout(look, Math.random() * 1500)); hear('fx', ({ k, t }) => effect(k, t)); hear('world', e => world?.act(e)); hear('name', ({ u, n }) => { if (!realName(n)) return; if (u === me) look(); if (names.has(u)) { names.get(u).n = n; here(); } shown.forEach(({ m, row }) => { if (m.u === u) { m.n = n; if (u !== me) { row.querySelector('.who').firstChild.data = n; row.querySelector('.av')?.replaceWith(avatar(n, color(u))); } } }); world?.rename(u); });
+    hear('tag', ({ u, g }) => { // someone's tag changed: on their old messages, in the list and in the 2D world
+      if (typeof u !== 'string' || g !== null && typeof g !== 'string') return; if (u === me) look(); if (names.has(u)) { names.get(u).g = g; here(); }
+      shown.forEach(({ m, row }) => { if (m.u !== u) return; m.g = g; row.querySelectorAll('.who .tag').forEach(t => t.remove()); row.querySelector('.who').firstChild.after(...tag(m.r, g)); }); world?.rename(u);
+    });
     hear('wipe', () => { log.replaceChildren(); shown.clear(); note('The owner cleared the chat.'); }); // a little spread out, so everyone doesn't ask at once
     hear('react', ({ id, u, e, on }) => { const s = shown.get(id); if (s) reacted(s, u, e, on); });
     c.on('presence', { event: 'sync' }, () => { if (c === chan) here(); });

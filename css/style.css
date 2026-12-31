@@ -338,3 +338,4 @@ nav{padding:4px;border-radius:16px;background:color-mix(in srgb,var(--panel) 70%
 @media(max-width:760px){#people .roomline{flex:1 1 100%;display:flex;align-items:center;justify-content:space-between;gap:10px}#pmore{display:block;padding:6px 12px;min-height:0;font-size:.88rem}#people aside:not(.open)>:not(.roomline,#pworld){display:none}#people aside #ponline{display:block}[data-screen=phone] [data-tab=chat] footer{display:none}}
 @media(orientation:landscape){[data-screen=phone] nav svg{display:none}[data-screen=phone] nav{padding:3px}[data-screen=phone] #pill{inset:3px auto 3px 0}[data-screen=phone] nav button{padding-inline:clamp(5px,1.1vw,12px)}}
 @media(orientation:portrait){[data-screen=tablet] nav button{padding:10px clamp(7px,1.15vw,20px);font-size:.98rem;gap:5px}}
+.tag{max-width:13em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pme .btn{margin-top:4px}
