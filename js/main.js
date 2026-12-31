@@ -12,6 +12,7 @@ import { logo } from './logos.js';
 import { initLevel, dailyGames } from './level.js';
 import { initSearch } from './search.js';
 import { back } from './gate.js';
+import { arrive, initMotion } from './motion.js';
 import { startOS } from './os.js';
 
 // ---- Loading screen ----
@@ -79,8 +80,8 @@ function show(name, focus) {
   const y = scrollY; scrollTo(0, 0);
   from.style.cssText = `pointer-events:none;height:${innerHeight}px;overflow:hidden`;
   from.scrollTop = y;
-  const out = from.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-60 * dir}px)` }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
-  const inn = to.animate([{ opacity: 0, transform: `translateX(${70 * dir}px)` }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 90, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+  const out = from.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-36 * dir}px) scale(.985)` }], { duration: 170, easing: 'ease-in', fill: 'forwards' });
+  const inn = to.animate([{ opacity: 0, transform: `translateX(${44 * dir}px)` }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 70, easing: 'cubic-bezier(.16,.9,.2,1)', fill: 'backwards' }); arrive(to);
   const hide = () => { from.hidden = true; from.style.cssText = ''; out.cancel(); };
   out.onfinish = hide;
   settle = () => { hide(); inn.cancel(); settle = null; };
@@ -96,7 +97,7 @@ names.forEach((n, i) => {
 addEventListener('popstate', () => show(fromHash() || 'main'));
 addEventListener('resize', movePill); document.fonts?.ready.then(movePill); { const o = new ResizeObserver(movePill); o.observe($('pill').parentNode); names.forEach(n => o.observe($('t-' + n))); } // fonts and screen sizes change the buttons later
 
-prefs.apply(); exactDevice().then(name => { $('device').textContent = name; $('oslogo').innerHTML = logo(name); });
+prefs.apply(); initMotion(); exactDevice().then(name => { $('device').textContent = name; $('oslogo').innerHTML = logo(name); });
 if (!app) startBackground($('bg'));
 // On anything that isn't a computer, ask once what it is. Settings can change it later.
 let again = false; try { again = !!sessionStorage.getItem('sic_noload'); sessionStorage.removeItem('sic_noload'); } catch {} // reloaded by signing in or out: no second loading screen

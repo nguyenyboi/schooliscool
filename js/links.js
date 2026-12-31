@@ -280,5 +280,18 @@ export const LINKS = {
     "cdn.jsdmirror.com/gh/qsnt/deltamathassets@latest/refract.svg",
     "cdn.jsdmirror.com/gh/qsnt/brainlystudyhub@latest/refract.svg",
     "cdn.jsdmirror.com/gh/qsnt/gizmoslabassets@latest/refract.svg"
+  ],
+  "N7x": [
+    "vps-4492c547.vps.ovh.ca/"
+  ],
+  "Nocturne": [
+    "stonebridge-learndesk-21.s3.us-east-2.amazonaws.com/index.html",
+    "hazelwood-homework-6.s3.us-east-2.amazonaws.com/index.html",
+    "silverlake-studyzone-17.s3.us-east-2.amazonaws.com/index.html",
+    "oakhaven-classzone-4.s3.us-east-2.amazonaws.com/index.html",
+    "rosewood-learnhub-23.s3.us-east-2.amazonaws.com/index.html",
+    "fernhill-studyspot-10.s3.us-east-2.amazonaws.com/index.html",
+    "bluebrook-studydesk-15.s3.us-east-2.amazonaws.com/index.html",
+    "elmgrove-homework-28.s3.us-east-2.amazonaws.com/index.html"
   ]
 };

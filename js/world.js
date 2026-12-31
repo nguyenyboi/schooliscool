@@ -5,7 +5,7 @@ import { $, el, store, emit, calm } from './util.js';
 import { realName } from './people.js';
 import { KINDS, kindOf, picOf } from './looks.js';
 import * as M from './worldmap.js';
-import { scenery } from './worldart.js';
+import { person, scenery } from './worldart.js';
 const { W, H, FLOOR, TICK } = M;
 
 const NOTE = 100, SPOTS = ['👋', '😂', '😎', '😡', '❤️', 'GG'];
@@ -107,17 +107,14 @@ export function openWorld(o) {
   let low = 60, side = 0; const began = performance.now(), touch = matchMedia('(pointer:coarse)').matches || /phone|tablet/.test(document.documentElement.dataset.screen || '');
   const stars = Array.from({ length: 70 }, (_, i) => [(i * 7919) % 1000 / 1000, (i * 104729) % 700 / 1000, 1 + i % 3 * .6]), font = "Figtree, system-ui, sans-serif";
   const pill = (px, py, w, h, r) => { x.beginPath(); x.roundRect(px, py, w, h, r); };
-  function draw(now) {
-    const z = Math.max(.55, Math.min(1.15, Math.min(vw / 620, vh / 700))), w = vw / z, h = vh / z, tx = Math.max(0, Math.min(W - w, me.x - w / 2)), low2 = touch && vh > 480 ? 112 : 0, ty = Math.min(H - h + low2 / z, me.y - (low + (vh - low - low2) * .62) / z); // you stay in the part that the chat and the buttons leave free
-     cam ??= [tx, ty]; cam[0] += (tx - cam[0]) * .14; cam[1] += (ty - cam[1]) * .14; const cx = w > W ? (W - w) / 2 : cam[0], cy = cam[1];
-    scenery(x, { now, t: o.now() / 1000, vw, vh, DPR, z, w, h, cx, cy, me, sprung, boards, name: u => u === o.me ? me.n : players.get(u)?.n || known.get(u) || '…', stars, pill, font });
-    const dt2 = TICK; stars2 = stars2.filter(p => (p.life -= dt2) > 0); for (const p of stars2) { p.vy += 500 * dt2; p.x += p.vx * dt2; p.y += p.vy * dt2; x.globalAlpha = Math.min(1, p.life * 3); x.fillStyle = p.col; x.fillRect(p.x - 3, p.y - 3, 6, 6); } x.globalAlpha = 1;
+  let ahead = 0;
+  function draw(now, dt) {
+    const z = Math.max(.55, Math.min(1.15, Math.min(vw / 620, vh / 700))), w = vw / z, h = vh / z, tx = Math.max(0, Math.min(W - w, me.x + ahead - w / 2)), low2 = touch && vh > 480 ? 112 : 0, ty = Math.min(H - h + low2 / z, me.y - (low + (vh - low - low2) * .62) / z); // you stay in the part that the chat and the buttons leave free
+     cam ??= [tx, ty]; ahead += (Math.max(-1, Math.min(1, me.vx / 420)) * Math.min(90, w * .1) - ahead) * (1 - Math.exp(-dt * 2.2)); cam[0] += (tx - cam[0]) * (1 - Math.exp(-dt * 9)); cam[1] += (ty - cam[1]) * (1 - Math.exp(-dt * 9)); const cx = w > W ? (W - w) / 2 : cam[0], cy = cam[1];
+    scenery(x, { now, t: o.now() / 1000 - 2 * TICK, vw, vh, DPR, z, w, h, cx, cy, me, sprung, boards, name: u => u === o.me ? me.n : players.get(u)?.n || known.get(u) || '…', stars, pill, font });
+    const dt2 = dt; stars2 = stars2.filter(p => (p.life -= dt2) > 0); for (const p of stars2) { p.vy += 500 * dt2; p.x += p.vx * dt2; p.y += p.vy * dt2; x.globalAlpha = Math.min(1, p.life * 3); x.fillStyle = p.col; x.beginPath(); x.arc(p.x, p.y, 1.5 + 3.5 * Math.min(1, p.life * 2), 0, 7); x.fill(); } x.globalAlpha = 1;
     const all = [...players.values()].filter(p => p !== me); all.push(me); const s = size();
-    for (const p of all) {
-      const bob = Math.sin(now / 260 + p.x / 30) * 1.2; x.fillStyle = o.color(p.u); pill(p.x - s / 2, p.y - s + bob, s, s - bob, s * .32); x.fill(); if (p === me) { x.lineWidth = 2.5; x.strokeStyle = '#fff'; x.stroke(); }
-      x.fillStyle = '#10211c'; for (const e of [-.13, .17]) { x.beginPath(); x.ellipse(p.x + (e * s + .1 * s) * (p.face || 1) - (p.face > 0 ? .02 * s : -.02 * s), p.y - s * .6 + bob, s * .065, s * .11, 0, 0, 7); x.fill(); }
-    }
-    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#10211c'; x.font = `${Math.round(s * .4)}px ${font}`; for (const p of all) { const pic = picOf(p.look); if (pic) x.fillText(pic, p.x, p.y - s * .22); }
+    for (const p of all) person(x, p, { s, now, dt, col: o.color(p.u), mine: p === me, pic: picOf(p.look), font, pill }); x.textAlign = 'center'; x.textBaseline = 'middle';
     for (const p of all) { // names and bubbles over everything
       let y = p.y - s - 16; x.font = `700 14px ${font}`; const t = [p.role === 'owner' ? ['OWNER', '#ffd95a'] : p.role === 'mod' ? ['MOD', '#9fd0ff'] : null, p.tag ? [p.tag, KINDS[kindOf(p.look)][1]] : null].filter(Boolean), nw = x.measureText(p.n).width; x.fillStyle = '#0009'; pill(p.x - nw / 2 - 7, y - 11, nw + 14, 21, 8); x.fill(); x.fillStyle = '#fff'; x.fillText(p.n, p.x, y);
       if (t.length) { y -= 21; x.font = `800 11px ${font}`; const ws = t.map(([k]) => x.measureText(k).width + 14); let q = p.x - (ws.reduce((a, b) => a + b) + 4 * (t.length - 1)) / 2; t.forEach(([k, col], i) => { x.fillStyle = col; pill(q, y - 8, ws[i], 16, 8); x.fill(); x.fillStyle = '#10211c'; x.fillText(k, q + ws[i] / 2, y + .5); q += ws[i] + 4; }); }
@@ -131,9 +128,12 @@ export function openWorld(o) {
     x.font = `800 16px ${font}`; const cw = x.measureText(coins).width + 46, cyy = side > cw + 20 ? 12 : vh - (touch ? 142 : 44); x.fillStyle = '#0b1814d9'; pill(12, cyy, cw, 32, 16); x.fill(); x.fillStyle = '#ffd95a'; x.beginPath(); x.arc(29, cyy + 16, 9, 0, 7); x.fill(); x.textAlign = 'left'; x.fillText(coins, 45, cyy + 17); x.textAlign = 'center'; x.fillStyle = '#c9962a'; x.beginPath(); x.arc(29, cyy + 16, 4.5, 0, 7); x.fill();
     if (news && now < news.end) line(news.t, under, news.col, `800 16px ${font}`); else if (now - began < 14000) line(touch ? '» dashes. Slide down walls and jump off them.' : 'X or Shift: dash · S: drop down · R: checkpoint · jump off walls', under, '#f4f2e8', `600 14px ${font}`);
   }
+  let old = [me.x, me.y];
   function frame(now) {
-    if (!open) return; raf = requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; for (debt += dt; debt >= TICK; debt -= TICK) step(o.now() / 1000 - debt);
-    record(now); for (const p of players.values()) if (p !== me) replay(p, dt); draw(now);
+    if (!open) return; raf = requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; for (debt += dt; debt >= TICK; debt -= TICK) { old = [me.x, me.y]; step(o.now() / 1000 - debt); }
+    record(now); for (const p of players.values()) if (p !== me) replay(p, dt);
+    // The world moves in fixed steps. What you see is in between the last two, so it's smooth on fast and slow screens.
+    const real = [me.x, me.y], k = debt / TICK; if (Math.hypot(real[0] - old[0], real[1] - old[1]) < 90) { me.x = old[0] + (real[0] - old[0]) * k; me.y = old[1] + (real[1] - old[1]) * k; } draw(now, dt); [me.x, me.y] = real;
   }
   const count = () => { const left = Math.max(0, Math.ceil((until - o.now()) / 60000)); info.textContent = [live ? `${Math.max(1, online.size)} here` : 'Connecting…', NAMES[mode], until && left < 100 ? `${left} min left` : ''].filter(Boolean).join(' · '); }, clock = setInterval(count, 10000);
   function close(byMe) {

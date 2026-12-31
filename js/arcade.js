@@ -1,6 +1,7 @@
 // Game browser and player. The games themselves live in games.js as shared globals
 // (G, game, score, over, px, py, held, down, raf, text, DIR), which this module drives.
 import { $, el, store, pick, emit } from './util.js';
+import { grow, moving, rearrange, shrink } from './motion.js';
 import { initSandbox, NAME as SANDBOX } from './sandbox.js';
 import { initBattle, NAME as BATTLE } from './battle.js';
 
@@ -33,7 +34,7 @@ export function initGames() {
     const mark = () => { star.setAttribute('aria-pressed', favs.includes(n)); star.setAttribute('aria-label', (favs.includes(n) ? 'Unfavorite ' : 'Favorite ') + n); };
     star.onclick = () => { favs = favs.includes(n) ? favs.filter(f => f !== n) : [...favs, n]; store.set('favs', favs); mark(); apply(); };
     mark();
-    const card = el('article', { className: 'card' }, el('button', { onclick: () => start(i) }, el('img', { src: '', loading: 'lazy', alt: '', width: 320, height: 320 }), el('b', { textContent: n }), small), star);
+    const card = el('article', { className: 'card' }, el('button', { onclick: e => start(i, e.currentTarget.querySelector('img')) }, el('img', { src: '', loading: 'lazy', alt: '', width: 320, height: 320 }), el('b', { textContent: n }), small), star);
     if (i >= FRESH) card.append(el('i', { className: 'new', textContent: 'New' }));
     card.querySelector('img').src = art(i);
     card.style.setProperty('--c', color);
@@ -41,11 +42,34 @@ export function initGames() {
   });
   // ---- kinds and rows ----
   const chips = Object.entries(LABELS).map(([k, t]) => { const b = el('button', { type: 'button', className: 'chip', onclick: () => { kind = k; apply(); } }, t, el('small', { textContent: k === 'all' ? cards.length : cards.filter(c => c.kind === k).length })); b.dataset.k = k; return b; }); $('cats').append(...chips);
-  const row = (title, list) => list.length ? [el('section', { className: 'shelf' }, el('h3', { textContent: title }), el('div', {}, ...list.map(c => { const b = el('button', { type: 'button', onclick: () => start(c.i) }, el('img', { src: art(c.i), alt: '', width: 320, height: 320, loading: 'lazy' }), el('b', { textContent: c.n }), el('small', { textContent: bestScores()[c.n] ? `Best ${bestScores()[c.n]}` : LABELS[c.kind] })); b.style.setProperty('--c', G[c.i][2]); return b; })))] : [];
+  const shelf = (title, line) => { // arrows for a mouse. Fingers just swipe
+    const go = d => line.scrollBy({ left: d * line.clientWidth * .8, behavior: moving() ? 'smooth' : 'auto' }), arrow = (d, t, name) => el('button', { type: 'button', className: 'btn', textContent: t, ariaLabel: `${name} in ${title}`, onclick: () => go(d) }), a = arrow(-1, '‹', 'Back'), b = arrow(1, '›', 'Forward');
+    const ends = () => { a.disabled = line.scrollLeft < 4; b.disabled = line.scrollLeft > line.scrollWidth - line.clientWidth - 4; }; line.addEventListener('scroll', ends, { passive: true }); new ResizeObserver(ends).observe(line);
+    return el('section', { className: 'shelf' }, el('div', { className: 'shelfhead' }, el('h3', { textContent: title }), el('span', { className: 'arrows' }, a, b)), line);
+  };
+  const row = (title, list) => list.length ? [shelf(title, el('div', {}, ...list.map(c => { const b = el('button', { type: 'button', onclick: e => start(c.i, e.currentTarget.querySelector('img')) }, el('img', { src: art(c.i), alt: '', width: 320, height: 320, loading: 'lazy' }), el('b', { textContent: c.n }), el('small', { textContent: bestScores()[c.n] ? `Best ${bestScores()[c.n]}` : LABELS[c.kind] })); b.style.setProperty('--c', G[c.i][2]); return b; })))] : [];
   let order0 = null; const shelves = () => { order0 ??= cards.slice(FRESH).sort(() => Math.random() - .5); $('shelves').replaceChildren(...row('Keep playing', recent.slice(0, 12).map(n => cards.find(c => c.n === n)).filter(Boolean)), ...row('New games', order0)); };
   $('list').append(...cards.map(c => c.card));
 
-  const apply = () => {
+  // ---- the big picture on top: five games, one at a time ----
+  const hero = $('hero'), five = [...cards.slice(FRESH).sort(() => Math.random() - .5).slice(0, 3), ...cards.slice(0, FRESH).sort(() => Math.random() - .5).slice(0, 2)].sort(() => Math.random() - .5); let at = -1, wait = 0, seen = performance.now();
+  const dots = five.map((c, i) => el('button', { type: 'button', ariaLabel: `Show ${c.n}`, onclick: () => spot(i) }, el('i')));
+  const spot = i => {
+    if (i === at) return; const c = five[at = i], old = hero.querySelector('.slide'), pic = el('img', { src: art(c.i), alt: '', width: 320, height: 320 }), back = el('img', { src: art(c.i), alt: '', className: 'far' });
+    const text = el('div', { className: 'herotext' }, el('h2', { textContent: c.n }), el('p', { textContent: c.how }), el('button', { type: 'button', className: 'btn main', textContent: 'Play', onclick: () => start(c.i, pic) })), slide = el('div', { className: 'slide' }, back, text, el('div', { className: 'heroart' }, pic));
+    hero.style.setProperty('--c', G[c.i][2]); hero.prepend(slide); wait = 0; dots.forEach((d, k) => { d.setAttribute('aria-current', k === i); d.style.setProperty('--p', 0); });
+    if (!old) return; if (!moving()) return old.remove(); old.inert = true; hero.append(old); hero.append(line);
+    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, fill: 'forwards' }).onfinish = () => old.remove();
+    pic.animate([{ transform: 'translateX(70px) rotate(12deg) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 700, easing: 'cubic-bezier(.2,.9,.2,1)' });
+    [...text.children].forEach((k, n) => k.animate([{ transform: 'translateY(18px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 480, delay: 60 + n * 70, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+  };
+  const line = el('div', { className: 'dots' }, ...dots); hero.append(line); spot(0);
+  setInterval(() => { // it waits while you look at it, and while it isn't on the screen
+    const now = performance.now(), gone = Math.min(400, now - seen); seen = now; if (!moving() || document.hidden || !hero.offsetParent || hero.matches(':hover') || hero.contains(document.activeElement) || scrollY > 300) return;
+    wait += gone; dots[at].style.setProperty('--p', Math.min(1, wait / 7000)); if (wait >= 7000) spot((at + 1) % five.length);
+  }, 200);
+
+  const apply = () => rearrange($('browse').hidden || !$('games').offsetParent ? [] : cards.map(c => c.card), sort), sort = () => {
     const q = $('q').value.trim().toLowerCase(), only = $('favs').getAttribute('aria-pressed') === 'true', b = bestScores();
     const rank = c => { const r = recent.indexOf(c.n); return r < 0 ? 1e3 : r; };
     const order = { default: (p, r) => p.i - r.i, az: (p, r) => p.n.localeCompare(r.n), new: (p, r) => r.i - p.i, best: (p, r) => (b[r.n] || 0) - (b[p.n] || 0) || p.i - r.i, recent: (p, r) => rank(p) - rank(r) || p.i - r.i }[$('sort').value];
@@ -55,7 +79,7 @@ export function initGames() {
       const ok = (kind === 'all' || c.kind === kind) && (c.n + ' ' + c.how).toLowerCase().includes(q) && (!only || favs.includes(c.n));
       c.card.hidden = !ok; shown += ok;
     });
-    for (const c of chips) c.setAttribute('aria-pressed', c.dataset.k === kind); $('shelves').hidden = !!q || only || kind !== 'all' || $('sort').value !== 'default'; if (!$('shelves').hidden) shelves();
+    for (const c of chips) c.setAttribute('aria-pressed', c.dataset.k === kind); $('shelves').hidden = !!q || only || kind !== 'all' || $('sort').value !== 'default'; hero.hidden = $('shelves').hidden; if (!$('shelves').hidden) shelves();
     $('count').textContent = shown ? `${shown} ${shown === 1 ? 'game' : 'games'}` : only && !q ? 'No favorites yet. Tap the star on a game to add it.' : 'No games match that search.';
   };
   $('q').oninput = $('sort').onchange = apply;
@@ -66,20 +90,20 @@ export function initGames() {
   const setPause = v => { paused = v; $('pause').textContent = v ? 'Resume' : 'Pause'; };
   const back = () => $('back').click(), screens = { [SANDBOX]: initSandbox({ back }), [BATTLE]: initBattle({ back, ended: n => { const record = n > best(BATTLE, 0); best(BATTLE, n); emit('round', { name: BATTLE, score: n, record }); } }) }, closeScreens = () => Object.values(screens).filter(s => s.close()).length;
   { const b = bestScores(); if (b[SANDBOX]) { delete b[SANDBOX]; store.set('best', b); apply(); } } // it used to keep score
-  function start(i) {
-    closeScreens();
+  function start(i, img) {
+    const from = img?.getBoundingClientRect(); closeScreens();
     cancelAnimationFrame(raf); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.shadowBlur = 0;
     const [n, , , how, make] = G[i];
     index = i; score = 0; over = false; px = 200; py = 0; held = {}; down = null; game = make?.() ?? null; setPause(false);
     recent = [n, ...recent.filter(r => r !== n)].slice(0, 30); store.set('recent', recent);
     $('browse').hidden = true; $('play').hidden = false; $('name').textContent = n; $('how').textContent = how; scrollTo(0, 0); emit('play', { name: n });
     if (!make) { $('play').hidden = true; screens[n].open(); return; }
-    let last = performance.now(), acc = 0, moved = true, done = false;
+    const hold = performance.now() + grow(img, from, $('stage')); let last = performance.now(), acc = 0, moved = true, done = false;
     const finish = () => { if (done) return; done = moved = true; const record = score > best(n, 0); best(n, score); emit('round', { name: n, score, record }); if (!game.d) banner(); }; // a tap can end a game too, not only a step
     const banner = () => { const t = game.msg || 'Game over'; ctx.fillStyle = '#0b1814cc'; ctx.fillRect(0, 185, 400, 125); text(t, 200, 230, Math.min(44, 620 / t.length)); text('Press Restart or R', 200, 280, 22); };
     const loop = now => {
       raf = requestAnimationFrame(loop);
-      acc = paused ? 0 : acc + Math.min(100, now - last); last = now;
+      acc = paused || now < hold ? 0 : acc + Math.min(100, now - last); last = now;
       while (acc >= 16.6) {
         acc -= 16.6; if (over) { finish(); continue; }
         if (!game.d) ctx.clearRect(0, 0, 400, 500); // newer games draw once a frame in d(), however many steps that took
@@ -98,7 +122,7 @@ export function initGames() {
     $('play').hidden = true; $('browse').hidden = false; apply();
   };
   const full = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen?.().catch(() => {});
-  $('back').onclick = () => { const c = cards[index].card; stop(); c.scrollIntoView({ block: 'center' }); c.querySelector('button').focus({ preventScroll: true }); };
+  $('back').onclick = () => { const c = cards[index].card, was = !$('play').hidden && !document.fullscreenElement && cv.getBoundingClientRect(); stop(); if (c.hidden) return; c.scrollIntoView({ block: 'center' }); c.querySelector('button').focus({ preventScroll: true }); if (was) shrink(cv, was, c.querySelector('img')); };
   $('again').onclick = e => { e.target.blur(); start(index); };
   $('pause').onclick = e => { e.target.blur(); setPause(!paused); };
   $('full').onclick = e => { e.target.blur(); full(); };
