@@ -1,15 +1,13 @@
-// Chat with real people, through Firebase (Realtime Database + anonymous sign-in). The library only loads once you join.
-// Rooms: "global", or a private one with an 8-character code. What anyone may read or write is enforced by firebase/database.rules.json;
-// the checks here are for a quick, clear answer, and to filter what other people's messages show.
+// Chat with real people, through Supabase. Nothing connects until you join.
+// Rooms: "global", or a private one with an 8-character code. The rules (who may do what, the timeouts) are in supabase/schema.sql and
+// run on the server; the checks here are for a quick, clear answer, and to filter what other people's messages show.
 import { $, el, store } from './util.js';
 import { check, HELP } from './safety.js';
 import { ROLES, newcomer, realName } from './people.js';
-import config from './firebase-config.js';
+import config from './chat-server.js';
 
 const DAY = 86400000, HIDE_AT = 3; // reports from this many people hide a message
-// No waiting between messages, but BURST of them within WINDOW ms is a timeout: 1 minute, then 5, 10, 15... It starts over a day after the last one.
-// The same numbers are in database.rules.json, so nobody can skip it.
-const BURST = 6, WINDOW = 5000, timeout = strikes => (strikes === 1 ? 1 : (strikes - 1) * 5) * 60000;
+// No waiting between messages, but 6 within 5 seconds is a timeout: 1 minute, then 5, 10, 15... The server counts.
 const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"]+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|gg|io|me|tv|ly|xyz|link|app|dev|edu|gov|co|fun)\b(?:\/[^\s<>"]*)?/gi;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', CODE = /^[A-HJ-NP-Z2-9]{8}$/;
 const COLORS = ['#ffd95a', '#86ccff', '#ff9ab3', '#ffb27a', '#93eaae', '#cdb4ff', '#7fe5e0', '#f7a8ff', '#d3e86b', '#a9c1ff'];
@@ -27,66 +25,72 @@ export function personal(t) {
 export function initPeople(bots) {
   if (!config) return bots; // not set up: only the bots
   const log = $('plog'), state = $('pstate'), input = $('pin');
-  let on = false, tab = store.get('chatside', 'bots'), fb = null, starting = null, me = null, name = '', admin = false, closed = false, room = 'global', off = [], rate = {}, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0;
-  const muted = store.get('muted', {}), shown = new Map(), flags = {}; // message id -> { m, row }
-  const say = t => state.textContent = t, at = path => fb.ref(fb.db, path), now = () => Date.now() + clock;
+  let on = false, tab = store.get('chatside', 'bots'), rt = null, chan = null, starting = null, me = null, secret = '', name = '', admin = false, banned = false, closed = false, live = false, reports = [], room = 'global', until = 0, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0;
+  const muted = store.get('muted', {}), shown = new Map(); // message id -> { m, row }
+  const say = t => state.textContent = t, now = () => Date.now() + clock;
   $('sides').hidden = false;
 
   // ---- connecting ----
+  // Calls one of the functions in schema.sql. Resolves with its answer, or throws with .code set to why not.
+  async function call(fn, args) {
+    const res = await fetch(`${config.url}/rest/v1/rpc/chat_${fn}`, { method: 'POST', headers: { apikey: config.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_secret: secret, ...args }), signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`The chat server answered ${res.status}`);
+    const out = await res.json(); if (out.error) throw Object.assign(new Error(out.error), { code: out.error, until: out.until });
+    return out;
+  }
   const connect = () => starting ??= (async () => {
-    say('Connecting…');
-    const [A, U, D] = await Promise.all(['app', 'auth', 'database'].map(n => import(`../vendor/firebase/firebase-${n}.js`)));
-    const app = A.initializeApp(config), auth = U.initializeAuth(app, { persistence: [U.indexedDBLocalPersistence, U.browserLocalPersistence] }), db = D.getDatabase(app);
-    if (config.emulator) { U.connectAuthEmulator(auth, config.emulator.auth, { disableWarnings: true }); D.connectDatabaseEmulator(db, '127.0.0.1', config.emulator.db); } // for testing
-    await auth.authStateReady(); me = (auth.currentUser || (await U.signInAnonymously(auth)).user).uid; fb = { ...D, db };
-    name = (await D.get(at(`users/${me}`))).val();
-    if (!name) { name = newcomer(ROLES[0], []).name; await D.set(at(`users/${me}`), name); }
-    $('pme').replaceChildren('You are ', el('b', { textContent: name, title: 'Click to copy your ID', onclick: () => navigator.clipboard.writeText(me).then(() => say('Your ID is copied.'), () => say(`Your ID: ${me}`)) })); $('pme').style.setProperty('--c', color(me));
-    D.onValue(at('.info/serverTimeOffset'), s => clock = s.val() || 0);
-    D.onValue(at('closed'), s => { closed = s.val() === true; $('ppause').textContent = closed ? 'Open chat' : 'Pause chat'; ready(); });
-    D.onValue(at(`last/${me}`), s => { rate = s.val() || {}; ready(); });
-    D.onValue(at(`bans/${me}`), s => { if (s.val()) { leave(); log.replaceChildren(); fb.banned = true; ready(); } });
-    D.onValue(at(`admins/${me}`), s => { admin = s.val() === true; $('padmin').hidden = !admin; if (admin) D.onValue(at('reports'), r => { reports = r.val() || {}; $('preports').textContent = `Reports (${Object.keys(reports).length})`; }); });
-    // Counted as online while connected; Firebase clears it when the connection drops.
-    D.onValue(at('.info/connected'), s => { live = s.val() === true; if (live) here(); ready(); });
+    say('Connecting…'); secret = store.get('chatkey', ''); let who;
+    for (let i = 0; !who; i++) try { who = await call('join', { p_name: newcomer(ROLES[0], []).name }); } catch (e) { if (e.code !== 'name' || i > 4) throw e; } // that name was taken: try another
+    if (who.secret) store.set('chatkey', secret = who.secret); // this is what makes you the same person next time
+    ({ id: me, name, admin, banned, closed } = who); clock = who.now - Date.now(); until = who.until || 0;
+    $('pme').replaceChildren('You are ', el('b', { textContent: name })); $('pme').style.setProperty('--c', color(me)); $('padmin').hidden = !admin;
+    if (admin) owner('reports');
+    const { RealtimeClient } = await import('../vendor/supabase-realtime.js');
+    rt = new RealtimeClient(config.url.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: config.key } });
   })().catch(e => { starting = null; throw e; });
-  let live = false, reports = {};
-  const here = () => { const r = at(`rooms/${room}/online/${me}`); fb.onDisconnect(r).remove().then(() => fb.set(r, true)).catch(() => {}); };
-  const left = () => rate.d ? rate.d + timeout(rate.s) - now() : 0;
   function ready() {
-    clearTimeout(ticking); const ms = left(); if (ms > 0) ticking = setTimeout(ready, 1000);
-    const why = fb?.banned ? 'You can\'t use this chat anymore.' : !live ? 'Connecting…' : closed && !admin ? 'The chat is paused right now.' : ms > 0 ? `You went too fast, so you're muted. You can talk again in ${Math.floor(Math.ceil(ms / 1000) / 60)}:${String(Math.ceil(ms / 1000) % 60).padStart(2, '0')}` : '';
-    say(why); $('psend').disabled = !!why;
+    clearTimeout(ticking); const ms = until - now(); if (ms > 0) ticking = setTimeout(ready, 1000);
+    const why = banned ? 'You can\'t use this chat anymore.' : !live ? 'Connecting…' : closed && !admin ? 'The chat is paused right now.' : ms > 0 ? `You went too fast, so you're muted. You can talk again in ${Math.floor(Math.ceil(ms / 1000) / 60)}:${String(Math.ceil(ms / 1000) % 60).padStart(2, '0')}` : '';
+    say(why); $('psend').disabled = !!why; $('ppause').textContent = closed ? 'Open chat' : 'Pause chat';
   }
 
   // ---- rooms ----
-  function leave() { off.forEach(f => f()); off = []; shown.clear(); for (const k in flags) delete flags[k]; if (me && live) { const r = at(`rooms/${room}/online/${me}`); fb.onDisconnect(r).cancel(); fb.remove(r).catch(() => {}); } }
+  function leave() { if (chan) rt.removeChannel(chan); chan = null; live = false; }
   function enter(to) {
-    leave(); room = to; const priv = to !== 'global', msgs = at(`rooms/${to}/msgs`), gone = () => say('This room can\'t be opened.');
-    $('roomname').textContent = priv ? `Room ${to}` : 'Global'; $('pglobal').hidden = $('pcopy').hidden = !priv; $('pmake').hidden = priv; log.replaceChildren();
-    const last = fb.query(msgs, fb.orderByKey(), fb.limitToLast(100));
-    off = [
-      fb.onChildAdded(last, s => add(s.key, s.val()), gone), fb.onChildRemoved(last, s => { shown.get(s.key)?.row?.remove(); shown.delete(s.key); }),
-      fb.onValue(at(`rooms/${to}/flags`), s => { const all = s.val() || {}; for (const k in flags) delete flags[k]; for (const k in all) flags[k] = Object.keys(all[k]).length; shown.forEach((_, id) => judge(id)); }, () => {}),
-      fb.onValue(at(`rooms/${to}/online`), s => $('ponline').textContent = `${s.size} online`, () => {}),
-    ];
-    if (live) here();
-    note(priv ? 'Private room. Only people with the code can get in.' : 'You joined the global chat. Say hi!');
-    // The free plan has no server to tidy up, so whoever joins clears out what's over a day old.
-    fb.get(fb.query(msgs, fb.orderByChild('at'), fb.endAt(now() - DAY - 60000), fb.limitToFirst(50))).then(s => { const u = {}; s.forEach(c => { u[`msgs/${c.key}`] = u[`flags/${c.key}`] = null; }); if (s.size) return fb.update(at(`rooms/${to}`), u); }).catch(() => {});
+    const again = to === room && log.children.length; leave(); room = to; const priv = to !== 'global';
+    $('roomname').textContent = priv ? `Room ${to}` : 'Global'; $('pglobal').hidden = $('pcopy').hidden = !priv; $('pmake').hidden = priv;
+    if (!again) { log.replaceChildren(); shown.clear(); note(priv ? 'Private room. Only people with the code can get in.' : 'You joined the global chat. Say hi!'); }
+    ready(); if (banned) return;
+    const c = chan = rt.channel(`room:${to}`, { config: { private: true, presence: { key: me } } }), hear = (event, f) => c.on('broadcast', { event }, ({ payload }) => { if (c === chan) f(payload); });
+    hear('msg', add); hear('del', ({ id }) => gone(id)); hear('flag', ({ id, f }) => { const s = shown.get(id); if (s) { s.m.f = f; judge(id); } if (admin) owner('reports'); });
+    hear('closed', p => { closed = p.closed; ready(); }); hear('ban', ({ u }) => { if (u === me) out(); });
+    c.on('presence', { event: 'sync' }, () => { if (c === chan) $('ponline').textContent = `${Object.keys(c.presenceState()).length} online`; });
+    c.subscribe(async status => {
+      if (c !== chan) return;
+      live = status === 'SUBSCRIBED'; ready(); if (!live) return;
+      c.track({});
+      // Loaded after listening has started, and again after every reconnect, so nothing falls in between.
+      try { const { list } = await call('history', { p_room: to }); if (c === chan) { const ids = new Set(list.map(m => m.id)), first = list[0]?.id; for (const id of [...shown.keys()]) if (!ids.has(id) && (list.length < 100 || id >= first) && id <= (list.at(-1)?.id ?? 0)) gone(id); list.forEach(add); } }
+      catch (e) { if (e.code === 'denied') out(); else say('Couldn\'t load the older messages.'); }
+    });
   }
+  function out() { banned = true; leave(); log.replaceChildren(); shown.clear(); $('ponline').textContent = 'Not connected'; ready(); }
+  const gone = id => { shown.get(id)?.row.remove(); shown.delete(id); };
   const note = t => { log.append(el('p', { className: 'sys', textContent: t })); log.scrollTop = log.scrollHeight; };
 
   // ---- messages ----
-  function add(id, m) {
-    const mine = m.u === me; if (typeof m.t !== 'string' || m.at < now() - DAY) return;
+  function add(m) {
+    const id = m.id, mine = m.u === me; if (shown.has(id) || typeof m.t !== 'string' || m.at < now() - DAY) return;
     // Someone could skip the checks on their side, so everything is checked again on yours. Swearing and links are allowed; slurs, sexual and dangerous things aren't.
     if (!mine && (check(m.t, { safe: true }) || personal(m.t))) return;
     const end = log.scrollHeight - log.scrollTop - log.clientHeight < 80 || mine;
     const row = el('div', { className: 'msg' + (mine ? ' me' : '') }), time = el('time', { textContent: new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
     row.style.setProperty('--c', color(m.u)); row.append(el('span', { className: 'who' }, mine ? 'You' : realName(m.n) ? m.n : 'Someone', time));
     const dots = el('button', { type: 'button', className: 'dots', textContent: '⋯' }), body = el('div', { className: 'b' }, ...linked(m.t));
-    dots.setAttribute('aria-label', 'Options for this message'); dots.onclick = () => options(id); row.append(...(mine ? [dots, body] : [body, dots])); log.append(row); shown.set(id, { m, row }); judge(id);
+    dots.setAttribute('aria-label', 'Options for this message'); dots.onclick = () => options(id); row.append(...(mine ? [dots, body] : [body, dots])); 
+    const after = [...shown].find(([k]) => k > id)?.[1].row; after ? after.before(row) : log.append(row); // messages can arrive out of order
+    shown.set(id, { m, row }); if (after) { const s = [...shown].sort((a, b) => a[0] - b[0]); shown.clear(); s.forEach(([k, v]) => shown.set(k, v)); }
+    judge(id); while (shown.size > 200) gone(shown.keys().next().value);
     if (end) log.scrollTop = log.scrollHeight;
   }
   // Links can be clicked, after a look at where they really go.
@@ -98,21 +102,18 @@ export function initPeople(bots) {
     }
     return [...out, t.slice(i)];
   }
-  function judge(id) { const { m, row } = shown.get(id), n = flags[id] || 0; row.hidden = m.u !== me && (!!muted[m.u] || !admin && n >= HIDE_AT); row.style.display = row.hidden ? 'none' : ''; row.classList.toggle('flagged', admin && n > 0); }
+  function judge(id) { const { m, row } = shown.get(id), n = m.f || 0; row.hidden = m.u !== me && (!!muted[m.u] || !admin && n >= HIDE_AT); row.style.display = row.hidden ? 'none' : ''; row.classList.toggle('flagged', admin && n > 0); }
   function options(id) {
     const { m, row } = shown.get(id), open = row.querySelector('.acts'); if (open) return open.remove();
     const act = (label, f) => el('button', { type: 'button', className: 'btn', textContent: label, onclick: () => { box.remove(); Promise.resolve(f()).catch(() => say('That didn\'t work. Try again.')); } }), box = el('div', { className: 'acts' });
     if (m.u !== me) box.append(act('Mute', () => { muted[m.u] = m.n; store.set('muted', muted); shown.forEach((_, k) => judge(k)); mutes(); }), act('Report', () => report(id, m)));
-    if (m.u === me || admin) box.append(act('Delete', () => erase(room, id)));
+    if (m.u === me || admin) box.append(act('Delete', () => call('delete', { p_id: id }).then(() => gone(id))));
     if (admin && m.u !== me) box.append(act('Ban', () => ban(m.u, m.n)));
     row.append(box); box.scrollIntoView({ block: 'nearest' });
   }
-  const erase = (r, id) => fb.update(at(`rooms/${r}`), { [`msgs/${id}`]: null, [`flags/${id}`]: null });
-  const ban = async (u, n) => { if (!confirm(`Ban ${n}?`)) return; await fb.set(at(`bans/${u}`), true); note(`${n} is banned.`); };
+  const ban = async (u, n) => { if (!confirm(`Ban ${n}?`)) return; await owner('ban', u); note(`${n} is banned.`); };
   async function report(id, m) {
-    // The first report also keeps a copy for the owner; that fails if there's already one, which is fine.
-    await fb.set(at(`reports/${id}`), { room, u: m.u, n: m.n, t: m.t, by: me, at: fb.serverTimestamp() }).catch(() => {});
-    await fb.set(at(`rooms/${room}/flags/${id}/${me}`), true).catch(() => {}); // already reported by you
+    await call('report', { p_id: id });
     muted[m.u] = m.n; store.set('muted', muted); shown.forEach((_, k) => judge(k)); mutes(); note(`Thanks. ${realName(m.n) ? m.n : 'They'} got reported and muted for you.`);
   }
   function mutes() { const n = Object.keys(muted).length; $('pnote').replaceChildren('Messages are deleted after a day. ', ...(n ? [el('button', { type: 'button', className: 'btn', textContent: `Unmute all (${n})`, onclick: () => { for (const k in muted) delete muted[k]; store.set('muted', muted); shown.forEach((_, k) => judge(k)); mutes(); } })] : [])); }
@@ -123,42 +124,38 @@ export function initPeople(bots) {
     if (bad) { lastText = ''; return say('That can\'t be sent here.'); }
     if (info) { lastText = ''; return say(info); }
     lastText = t; input.value = ''; ready();
-    const to = room; sending = sending.then(() => deliver(to, t)).catch(() => { input.value ||= t; if (left() <= 0) say('That message wasn\'t accepted. Change it and try again.'); }); // one after another, so the count stays right
-    return sending;
+    const to = room; return sending = sending.then(() => deliver(to, t)); // one after another, so they stay in order
   }
   async function deliver(to, t) {
-    const stamp = fb.serverTimestamp(), go = fresh => {
-      const id = fb.push(at(`rooms/${to}/msgs`)).key, c = fresh ? 1 : rate.c + 1, r = { id, at: stamp, w: fresh ? stamp : rate.w, c, s: rate.s ?? null, d: rate.d ?? null };
-      if (c >= BURST) { r.s = rate.d && now() - rate.d < DAY ? rate.s + 1 : 1; r.d = stamp; }
-      return fb.update(at('/'), { [`rooms/${to}/msgs/${id}`]: { u: me, n: name, t, at: stamp }, [`last/${me}`]: r });
-    };
-    if (left() > 0) throw 0;
-    const fresh = !rate.w || now() - rate.w >= WINDOW;
-    try { await go(fresh); } catch (e) { if (!fresh || !rate.w) throw e; await go(false); } // our clock was slightly ahead of the server's
+    try { const r = await call('send', { p_room: to, p_text: t }); if (r.until) { until = r.until; ready(); } }
+    catch (e) {
+      if (e.code === 'fast') until = e.until; if (e.code === 'closed') closed = true; if (e.code === 'denied') return out();
+      input.value ||= t; ready(); if (!$('psend').disabled) say(e.code === 'text' ? 'That can\'t be sent here.' : 'That didn\'t send. Check your internet and try again.');
+    }
   }
 
   // ---- for the owner ----
+  async function owner(p_do, p_arg = null) { reports = (await call('admin', { p_do, p_arg })).reports; $('preports').textContent = `Reports (${reports.length})`; }
   $('preports').onclick = () => {
-    const list = Object.entries(reports); if (!list.length) return note('No reports.');
-    for (const [id, r] of list) {
-      const act = (label, f) => el('button', { type: 'button', className: 'btn', textContent: label, onclick: () => Promise.resolve(f()).catch(() => say('That didn\'t work. Try again.')) }), done = async () => { await fb.remove(at(`reports/${id}`)); row.remove(); };
-      const row = el('div', { className: 'msg flagged' }, el('span', { className: 'who', textContent: `${r.n} in ${r.room}` }), el('div', { className: 'b', textContent: r.t }), el('div', { className: 'acts' }, act('Delete message', async () => { await erase(r.room, id); await done(); }), act('Ban', () => ban(r.u, r.n)), act('Dismiss', done)));
+    if (!reports.length) return note('No reports.');
+    for (const r of reports) {
+      const act = (label, f) => el('button', { type: 'button', className: 'btn', textContent: label, onclick: () => Promise.resolve(f()).catch(() => say('That didn\'t work. Try again.')) }), done = async () => { await owner('dismiss', String(r.id)); row.remove(); };
+      const row = el('div', { className: 'msg flagged' }, el('span', { className: 'who', textContent: `${r.n} in ${r.room}` }), el('div', { className: 'b', textContent: r.t }), el('div', { className: 'acts' }, act('Delete message', async () => { await call('delete', { p_id: r.id }).catch(e => { if (e.code !== 'denied') throw e; }); gone(r.id); await done(); }), act('Ban', () => ban(r.u, r.n)), act('Dismiss', done)));
       log.append(row);
     }
     log.scrollTop = log.scrollHeight;
   };
-  $('ppause').onclick = () => fb.set(at('closed'), !closed).catch(() => say('That didn\'t work. Try again.'));
+  $('ppause').onclick = () => { const to = !closed; return owner(to ? 'pause' : 'open').then(() => { closed = to; ready(); }).catch(() => say('That didn\'t work. Try again.')); };
 
   // ---- buttons ----
   $('pform').onsubmit = e => { e.preventDefault(); send(); };
-  $('pmake').onclick = () => { if (fb) enter([...crypto.getRandomValues(new Uint8Array(8))].map(n => LETTERS[n % 32]).join('')); };
+  $('pmake').onclick = () => { if (rt) enter([...crypto.getRandomValues(new Uint8Array(8))].map(n => LETTERS[n % 32]).join('')); };
   $('pglobal').onclick = () => enter('global');
   $('pcopy').onclick = () => navigator.clipboard.writeText(room).then(() => say('Code copied.'), () => say(`The code is ${room}`));
-  $('pjoin').onsubmit = e => { e.preventDefault(); const c = $('pcode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!fb) return; if (!CODE.test(c)) return say('Room codes have 8 letters and numbers.'); $('pcode').value = ''; enter(c); };
+  $('pjoin').onsubmit = e => { e.preventDefault(); const c = $('pcode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!rt) return; if (!CODE.test(c)) return say('Room codes have 8 letters and numbers.'); $('pcode').value = ''; enter(c); };
   async function join() {
     $('prules').hidden = true; log.hidden = $('pform').hidden = false; mutes();
-    const first = !fb;
-    try { await connect(); if (first) enter(room); if (!on || tab !== 'people') return fb.goOffline(fb.db); fb.goOnline(fb.db); }
+    try { await connect(); if (on && tab === 'people' && !chan) enter(room); }
     catch (e) { console.error(e); say('Couldn\'t connect. Your school\'s network might block it. '); state.append(el('button', { type: 'button', className: 'btn', textContent: 'Try again', onclick: join })); }
   }
   $('pok').onclick = () => { store.set('peopleok', true); join(); };
@@ -167,12 +164,12 @@ export function initPeople(bots) {
     tab = to; store.set('chatside', to); const p = to === 'people';
     $('people').hidden = !p; $('bots').hidden = p; $('topeople').setAttribute('aria-pressed', p); $('tobots').setAttribute('aria-pressed', !p);
     if (!on) return;
-    if (p) { bots.hide(); if (store.get('peopleok', false)) join(); } else { if (fb) fb.goOffline(fb.db); bots.show(); }
+    if (p) { bots.hide(); if (store.get('peopleok', false)) join(); } else { leave(); bots.show(); }
   }
   $('tobots').onclick = () => side('bots'); $('topeople').onclick = () => side('people');
   side(tab);
   return {
     show() { on = true; side(tab); },
-    hide() { on = false; tab === 'people' ? fb && fb.goOffline(fb.db) : bots.hide(); }, // no connection is used while you're elsewhere
+    hide() { on = false; tab === 'people' ? leave() : bots.hide(); }, // no connection is used while you're elsewhere
   };
 }
