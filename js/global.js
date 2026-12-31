@@ -10,6 +10,7 @@ import { openPowers, power, tag, why as failed } from './powers.js';
 import { effect } from './notice.js';
 import { openWorld } from './world.js';
 import { pickName, nameWhy } from './names.js';
+import { avatar, clock as when, group, reactions, reactRow, quote, flash, emojiButton, answering, jumper } from './bubble.js';
 import './music.js';
 
 const DAY = 86400000, HIDE_AT = 3; // reports from this many people hide a message
@@ -21,7 +22,8 @@ const color = uid => COLORS[[...uid].reduce((n, c) => (n * 31 + c.charCodeAt(0))
 
 // Things that could lead a stranger to you, or you to them. Returns why, or ''.
 export function personal(t) {
-  t = t.replace(LINK, ' '); // numbers inside a link are fine
+  if (/[\w.+-]+\s?(?:@|\(at\))\s?[\w-]+\.\w{2,}/.test(t)) return 'That looks like contact info. Keep it private.'; // before links are taken out, or gmail.com would go with them
+  t = t.replace(LINK, ' ').replace(/(^|\s)@(?![\w-]+\s?\.\s?\w)[^\s@]+/g, ' '); // numbers inside a link are fine, and so is @someone
   if (/[\w.]+\s?(?:@|\(at\))\s?\w+/.test(t) || /(?:\d[\s().-]{0,2}){7,}/.test(t) || /\b\d+ \w+(?: \w+)? (?:street|st|avenue|ave|road|rd|drive|lane|blvd|court)\b/i.test(t)) return 'That looks like contact info. Keep it private.';
   if (/\bmy (?:real |full |last |phone |home |snap\w*|insta\w*|discord|tik ?tok|whats ?app|telegram|cell)?\s?(?:name|number|address|user ?name|snap\w*|insta\w*|discord|tik ?tok|whats ?app|telegram|school)\b(?: \w+)? is\b|\bi (?:live (?:in|at|on|near)|go to \w+(?: \w+)? (?:school|high|middle|elementary|academy))\b|\b(?:add|dm|text|call|message|follow) me (?:on|at)\b/i.test(t)) return 'Don\'t share personal info with strangers.';
   if (/\b(?:where (?:do|are) (?:you|u|ya) (?:live|from|at)|(?:what|which) (?:school|city|town|state) (?:do|are|r)|how old (?:are|r) (?:you|u|ya)|what(?:'?s| is) (?:your|ur) (?:real name|age|address|number|snap\w*|insta\w*|discord|school)|send (?:me )?(?:a |your |ur )?(?:pics?|photos?|selfies?|pictures?)|a\/?s\/?l\b|meet (?:up|me|irl)|in real life)\b/i.test(t)) return 'Asking for personal info isn\'t allowed here.';
@@ -33,6 +35,8 @@ export function initPeople(bots) {
   const log = $('plog'), state = $('pstate'), input = $('pin');
   let on = false, tab = store.get('chatside', 'bots'), rt = null, chan = null, starting = null, me = null, secret = '', name = '', admin = false, role = null, label = null, by = false, slowed = false, reason = '', banned = false, closed = false, live = false, reports = [], room = back.room || 'global', until = 0, sending = Promise.resolve(), ticking = 0, lastText = '', clock = 0, wanted = '';
   const muted = store.get('muted', {}), shown = new Map(); // message id -> { m, row }
+  const names = new Map(), jump = jumper(log), answer = answering($('pform'), input); emojiButton($('pform'), input); // names: everyone seen so far, { n, r, g }
+  let typing = 0, asked = 0, tidying = 0; const regroup = () => { cancelAnimationFrame(tidying); tidying = requestAnimationFrame(() => { group(log); jump.draw(); }); };
   const left = s => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}` : Math.floor(s / 60)) + `:${String(s % 60).padStart(2, '0')}`;
   const say = t => state.textContent = t, now = () => Date.now() + clock;
   $('sides').hidden = false;
@@ -52,7 +56,7 @@ export function initPeople(bots) {
   // The owner or a moderator changed something about you: banned, unbanned, muted, made moderator...
   addEventListener('sic-look', () => {
     if (!me || !self?.known) return; const was = banned; clock = self.now - Date.now(); ({ banned, by } = self); reason = self.why; if (self.until) { until = self.until; slowed = false; } else if (!slowed) until = 0;
-    if (self.name !== name || self.tag !== label) { ({ name, tag: label } = self); badge(); world?.rename(me); } pin();
+    if (self.name !== name || self.tag !== label) { ({ name, tag: label } = self); names.set(me, { n: name, r: self.role, g: label }); here(); badge(); world?.rename(me); } pin();
     if (self.role !== role) { role = self.role; admin = !!role; badge(); shown.forEach((_, k) => judge(k)); }
     if (banned && !was) out(); else if (was && !banned && on && tab === 'people') enter(room); else if (tab === 'people') ready();
   });
@@ -64,29 +68,47 @@ export function initPeople(bots) {
   }
 
   // ---- rooms ----
-  function leave() { if (chan) rt.removeChannel(chan); chan = null; live = false; }
+  function leave() { if (chan) rt.removeChannel(chan); chan = null; live = false; typed.was = false; clearTimeout(typing); $('ptyping').textContent = ''; $('pwho').replaceChildren(); }
   function enter(to) {
-    const again = to === room && log.children.length; leave(); room = to; const priv = to !== 'global';
+    const again = to === room && log.children.length; leave(); if (to !== room) answer.set(null); room = to; names.set(me, { n: name, r: role, g: label }); const priv = to !== 'global';
     $('roomname').textContent = priv ? `Room ${to}` : 'Global'; $('pglobal').hidden = $('pcopy').hidden = !priv; $('pmake').hidden = priv;
     if (!again) { log.replaceChildren(); shown.clear(); note(priv ? 'Private room. Only people with the code can get in.' : 'You joined the global chat. Say hi!'); }
     pin(); ready(); if (banned) return;
     const c = chan = rt.channel(`room:${to}`, { config: { private: true, presence: { key: me } } }), hear = (event, f) => c.on('broadcast', { event }, ({ payload }) => { if (c === chan) f(payload); });
     hear('msg', add); hear('del', ({ id }) => gone(id)); hear('flag', ({ id, f }) => { const s = shown.get(id); if (s) { s.m.f = f; judge(id); } if (admin) owner('reports'); });
     hear('closed', p => { closed = p.closed; ready(); }); hear('you', ({ u }) => { if (u === me) look(); });
-    hear('site', () => setTimeout(look, Math.random() * 1500)); hear('fx', ({ k, t }) => effect(k, t)); hear('world', e => world?.act(e)); hear('name', ({ u, n }) => { if (!realName(n)) return; if (u === me) look(); shown.forEach(({ m, row }) => { if (m.u === u) { m.n = n; if (u !== me) row.querySelector('.who').firstChild.data = n; } }); world?.rename(u); });
+    hear('site', () => setTimeout(look, Math.random() * 1500)); hear('fx', ({ k, t }) => effect(k, t)); hear('world', e => world?.act(e)); hear('name', ({ u, n }) => { if (!realName(n)) return; if (u === me) look(); if (names.has(u)) { names.get(u).n = n; here(); } shown.forEach(({ m, row }) => { if (m.u === u) { m.n = n; if (u !== me) { row.querySelector('.who').firstChild.data = n; row.querySelector('.av')?.replaceWith(avatar(n, color(u))); } } }); world?.rename(u); });
     hear('wipe', () => { log.replaceChildren(); shown.clear(); note('The owner cleared the chat.'); }); // a little spread out, so everyone doesn't ask at once
-    c.on('presence', { event: 'sync' }, () => { if (c === chan) $('ponline').textContent = `${Object.keys(c.presenceState()).length} online`; });
+    hear('react', ({ id, u, e, on }) => { const s = shown.get(id); if (s) reacted(s, u, e, on); });
+    c.on('presence', { event: 'sync' }, () => { if (c === chan) here(); });
     c.subscribe(async status => {
       if (c !== chan) return;
       live = status === 'SUBSCRIBED'; ready(); if (!live) return;
       c.track({});
       // Loaded after listening has started, and again after every reconnect, so nothing falls in between.
-      try { const { list } = await call('history', { p_room: to }); if (c === chan) { const ids = new Set(list.map(m => m.id)), first = list[0]?.id; for (const id of [...shown.keys()]) if (!ids.has(id) && (list.length < 100 || id >= first) && id <= (list.at(-1)?.id ?? 0)) gone(id); list.forEach(add); } }
+      try { const { list } = await call('history', { p_room: to }); if (c === chan) { const ids = new Set(list.map(m => m.id)), first = list[0]?.id; for (const id of [...shown.keys()]) if (!ids.has(id) && (list.length < 100 || id >= first) && id <= (list.at(-1)?.id ?? 0)) gone(id); list.forEach(add); log.scrollTop = log.scrollHeight; regroup(); } }
       catch (e) { if (e.code === 'denied') { look(); out(); } else say('Couldn\'t load the older messages.'); }
     });
   }
   function out() { banned = true; world?.close(); leave(); log.replaceChildren(); shown.clear(); $('ponline').textContent = 'Not connected'; ready(); }
-  const gone = id => { shown.get(id)?.row.remove(); shown.delete(id); };
+  const gone = id => { shown.get(id)?.row.remove(); shown.delete(id); regroup(); };
+  // Who's in the room and who's typing. Names of people who haven't said anything are asked for, a few at a time.
+  function here() {
+    if (!chan) return; const st = chan.presenceState(), ids = Object.keys(st), known = ids.filter(u => names.has(u) && realName(names.get(u).n)), more = ids.filter(u => !names.has(u) && u !== me);
+    $('ponline').textContent = `${ids.length} online`; known.sort((a, b) => (b === me) - (a === me) || !!names.get(b).r - !!names.get(a).r || names.get(a).n.localeCompare(names.get(b).n));
+    $('pwho').replaceChildren(...known.slice(0, 40).map(u => { const { n, r, g } = names.get(u), b = el('button', { type: 'button', title: u === me ? 'You' : `Mention ${n}`, onclick: () => { if (u !== me) mention(n); } }, avatar(n, color(u)), el('span', { textContent: u === me ? `${n} (you)` : n }), ...tag(r, g)), li = el('li', {}, b); li.style.setProperty('--c', color(u)); return li; }), ...(known.length > 40 ? [el('li', { className: 'muted', textContent: `and ${known.length - 40} more` })] : []));
+    const now3 = known.filter(u => u !== me && !muted[u] && st[u].some(p => p.t)).map(u => names.get(u).n); $('ptyping').textContent = !now3.length ? '' : now3.length === 1 ? `${now3[0]} is typing…` : now3.length === 2 ? `${now3[0]} and ${now3[1]} are typing…` : 'Several people are typing…';
+    if (more.length && !asked) asked = setTimeout(async () => { try { for (const w of (await call('who', { p_ids: more.slice(0, 200) })).list) names.set(w.u, w); } catch {} asked = 0; for (const u of more.slice(0, 200)) if (!names.has(u)) names.set(u, { n: '' }); here(); }, 600);
+  }
+  const mention = n => { const v = input.value; input.value = (v && !/\s$/.test(v) ? v + ' ' : v) + `@${n} `; input.focus(); };
+  const typed = on => { clearTimeout(typing); if (on) typing = setTimeout(() => typed(false), 4000); else typing = 0; if (live && chan && !!on !== typed.was) { typed.was = !!on; chan.track(on ? { t: 1 } : {}); } }; typed.was = false;
+  input.addEventListener('input', () => { if (!$('psend').disabled) typed(input.value.trim() !== ''); });
+  // ---- reactions ----
+  function reacted(s, u, e, on) { const map = s.m.e ||= {}, end = log.scrollHeight - log.scrollTop - log.clientHeight < 80, list = (map[e] || []).filter(x => x !== u); map[e] = on ? [...list, u] : list; reactions(s.row, map, me, x => react(s.m.id, x)); if (end) log.scrollTop = log.scrollHeight; }
+  async function react(id, e) {
+    const s = shown.get(id); if (!s || $('psend').disabled) return; const on = !s.m.e?.[e]?.includes(me); reacted(s, me, e, on);
+    try { const r = await call('react', { p_room: room, p_id: id, p_e: e }); if (r.on !== on) reacted(s, me, e, r.on); } catch (err) { reacted(s, me, e, !on); if (err.code === 'fast') { until = err.until; by = err.by; ready(); } else say(err.code === 'many' ? 'Slow down a little with the reactions.' : 'That didn\'t work. Try again.'); }
+  }
   const note = t => { log.append(el('p', { className: 'sys', textContent: t })); log.scrollTop = log.scrollHeight; };
 
   // ---- the 2D world ----
@@ -118,16 +140,19 @@ export function initPeople(bots) {
   function add(m) {
     const id = m.id, mine = m.u === me; if (shown.has(id) || typeof m.t !== 'string' || m.at < now() - DAY) return;
     // Someone could skip the checks on their side, so everything is checked again on yours. Swearing and links are allowed; slurs, sexual and dangerous things aren't.
-    if (!mine && (check(m.t, { safe: true }) || personal(m.t))) return;
+    if (!mine && (check(m.t, { safe: true }) || personal(m.t))) return; if (realName(m.n)) names.set(m.u, { n: m.n, r: m.r, g: m.g });
     const end = log.scrollHeight - log.scrollTop - log.clientHeight < 80 || mine;
-    const row = el('div', { className: 'msg' + (mine ? ' me' : '') }), time = el('time', { textContent: new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
-    row.style.setProperty('--c', color(m.u)); row.append(el('span', { className: 'who' }, mine ? 'You' : realName(m.n) ? m.n : 'Someone', ...tag(m.r, m.g), time));
+    const row = el('div', { className: 'msg' + (mine ? ' me' : ' has') + (!mine && m.t.toLowerCase().includes(`@${name.toLowerCase()}`) ? ' hey' : '') }), time = when(m.at), shownName = realName(m.n) ? m.n : 'Someone', q = m.q;
+    row.dataset.by = m.u; row.dataset.at = m.at;
+    row.style.setProperty('--c', color(m.u)); row.append(...(mine ? [] : [avatar(shownName, color(m.u))]), el('span', { className: 'who' }, mine ? 'You' : shownName, ...tag(m.r, m.g), time));
+    if (q && typeof q.t === 'string' && !muted[q.u] && !(q.u !== me && (check(q.t, { safe: true }) || personal(q.t)))) row.append(quote(q.u === me ? 'You' : realName(q.n) ? q.n : 'Someone', q.t, () => { const s = shown.get(q.id); s ? flash(s.row) : say('That message is gone.'); }));
     const dots = el('button', { type: 'button', className: 'dots', textContent: '⋯' }), body = el('div', { className: 'b' }, ...linked(m.t));
     dots.setAttribute('aria-label', 'Options for this message'); dots.onclick = () => options(id); row.append(...(mine ? [dots, body] : [body, dots])); 
     const after = [...shown].find(([k]) => k > id)?.[1].row; after ? after.before(row) : log.append(row); // messages can arrive out of order
     shown.set(id, { m, row }); if (after) { const s = [...shown].sort((a, b) => a[0] - b[0]); shown.clear(); s.forEach(([k, v]) => shown.set(k, v)); }
     judge(id); while (shown.size > 200) gone(shown.keys().next().value);
-    if (end) log.scrollTop = log.scrollHeight;
+    if (m.e) reactions(row, m.e, me, e => react(id, e)); regroup();
+    if (end) log.scrollTop = log.scrollHeight; else if (!row.hidden) jump.missed();
     if (world && !row.hidden && m.at > now() - 10000) world.say(m.u, m.t);
   }
   // Links can be clicked, after a look at where they really go.
@@ -139,10 +164,10 @@ export function initPeople(bots) {
     }
     return [...out, t.slice(i)];
   }
-  function judge(id) { const { m, row } = shown.get(id), n = m.f || 0; row.hidden = m.u !== me && (!!muted[m.u] || !admin && n >= HIDE_AT); row.style.display = row.hidden ? 'none' : ''; row.classList.toggle('flagged', admin && n > 0); }
+  function judge(id) { const { m, row } = shown.get(id), n = m.f || 0; row.hidden = m.u !== me && (!!muted[m.u] || !admin && n >= HIDE_AT); row.style.display = row.hidden ? 'none' : ''; row.classList.toggle('flagged', admin && n > 0); regroup(); }
   function options(id) {
     const { m, row } = shown.get(id), open = row.querySelector('.acts'); if (open) return open.remove();
-    const act = (label, f) => el('button', { type: 'button', className: 'btn', textContent: label, onclick: () => { box.remove(); Promise.resolve(f()).catch(() => say('That didn\'t work. Try again.')); } }), box = el('div', { className: 'acts' });
+    const act = (label, f) => el('button', { type: 'button', className: 'btn', textContent: label, onclick: () => { box.remove(); Promise.resolve(f()).catch(() => say('That didn\'t work. Try again.')); } }), box = el('div', { className: 'acts' }); box.append(reactRow(e => { box.remove(); react(id, e); }), act('Reply', () => answer.set({ id, name: m.u === me ? 'yourself' : realName(m.n) ? m.n : 'Someone', text: m.t })));
     if (m.u !== me) box.append(act(admin ? 'Hide for me' : 'Mute', () => { muted[m.u] = m.n; store.set('muted', muted); shown.forEach((_, k) => judge(k)); mutes(); }), act('Report', () => report(id, m)));
     if (m.u === me || admin) box.append(act('Delete', () => call('delete', { p_id: id }).then(() => gone(id))));
     if (admin && m.u !== me && m.r !== 'owner') box.append(act('Warn', () => punish('warn', m)), act('Mute for everyone', () => punish('mute', m)), act('Ban', () => punish('ban', m)), ...(role === 'owner' ? [act('Kick from website', () => punish('kick', m))] : []));
@@ -160,11 +185,11 @@ export function initPeople(bots) {
     if (bad?.kind === 'help') { input.value = ''; ready(); return note(`Only you can see this, and your message wasn't sent. ${HELP}`); }
     if (bad) { lastText = ''; return say('That can\'t be sent here.'); }
     if (info) { lastText = ''; return say(info); }
-    lastText = t; input.value = ''; ready();
-    const to = room; return sending = sending.then(() => deliver(to, t)); // one after another, so they stay in order
+    lastText = t; input.value = ''; typed(false); ready();
+    const to = room, re = answer.take()?.id ?? null; return sending = sending.then(() => deliver(to, t, re)); // one after another, so they stay in order
   }
-  async function deliver(to, t) {
-    try { const r = await call('send', { p_room: to, p_text: t }); if (r.until) { until = r.until; by = slowed = false; ready(); } else if (self?.slow && !admin) { until = now() + self.slow * 1000; slowed = true; ready(); } }
+  async function deliver(to, t, re) {
+    try { const r = await call('send', { p_room: to, p_text: t, p_re: re }); if (r.until) { until = r.until; by = slowed = false; ready(); } else if (self?.slow && !admin) { until = now() + self.slow * 1000; slowed = true; ready(); } }
     catch (e) {
       if (e.code === 'fast' || e.code === 'slow') { until = e.until; by = e.by; slowed = e.code === 'slow'; } if (e.code === 'closed') closed = true; if (e.code === 'denied') { look(); return out(); }
       input.value ||= t; ready(); if (!$('psend').disabled) say(e.code === 'text' ? 'That can\'t be sent here.' : 'That didn\'t send. Check your internet and try again.');
@@ -189,6 +214,7 @@ export function initPeople(bots) {
   // ---- buttons ----
   $('pform').onsubmit = e => { e.preventDefault(); send(); };
   $('pmake').onclick = () => { if (rt) enter([...crypto.getRandomValues(new Uint8Array(8))].map(n => LETTERS[n % 32]).join('')); };
+  $('pmore').onclick = () => $('pmore').setAttribute('aria-expanded', $('people').querySelector('aside').classList.toggle('open')); // on small screens this part is folded away
   $('pglobal').onclick = () => enter('global');
   $('pcopy').onclick = () => navigator.clipboard.writeText(room).then(() => say('Code copied.'), () => say(`The code is ${room}`));
   $('pjoin').onsubmit = e => { e.preventDefault(); const c = $('pcode').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!rt) return; if (!CODE.test(c)) return say('Room codes have 8 letters and numbers.'); $('pcode').value = ''; enter(c); };

@@ -19,7 +19,7 @@ import { startOS } from './os.js';
 // between the files, and each is only checked off once it has really loaded, so a slow connection takes longer.
 const FILES = [
   ['css/style.css', 'Picking out the chalk colors'], ['fonts/cabin-sketch.woff2', 'Practicing the handwriting'], ['js/background.js', 'Waking up the background'], ['js/scenery.js', 'Painting the season'],
-  ['js/games.js', 'Stacking 152 games'], ['js/sandbox.js', 'Pouring the sand'], ['js/battle.js', 'Lining up the armies'], ['js/arcade.js', 'Plugging in the arcade'], ['js/tools.js', 'Finding the calculator'], ['js/links.js', 'Sorting the proxies'],
+  ['js/games.js', 'Stacking 172 games'], ['js/games2.js', 'Shuffling the cards'], ['js/games3.js', 'Fueling the race cars'], ['js/sandbox.js', 'Pouring the sand'], ['js/battle.js', 'Lining up the armies'], ['js/arcade.js', 'Plugging in the arcade'], ['js/tools.js', 'Finding the calculator'], ['js/links.js', 'Sorting the proxies'],
   ['js/ai.js', 'Passing notes to the AI'], ['js/chat.js', 'Waking up the chat bots'], ['js/main.js', 'Ringing the bell'],
 ];
 const SECONDS = 20;
@@ -94,7 +94,7 @@ names.forEach((n, i) => {
   };
 });
 addEventListener('popstate', () => show(fromHash() || 'main'));
-addEventListener('resize', movePill); document.fonts?.ready.then(movePill);
+addEventListener('resize', movePill); document.fonts?.ready.then(movePill); { const o = new ResizeObserver(movePill); o.observe($('pill').parentNode); names.forEach(n => o.observe($('t-' + n))); } // fonts and screen sizes change the buttons later
 
 prefs.apply(); exactDevice().then(name => { $('device').textContent = name; $('oslogo').innerHTML = logo(name); });
 if (!app) startBackground($('bg'));

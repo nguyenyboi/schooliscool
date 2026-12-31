@@ -15,7 +15,7 @@ addEventListener('storage', e => { if (e.key === 'sic_me' && e.newValue) { Objec
 // id, name, what to do, progress so far, target
 const AWARDS = [
   ['g1', 'First bell', 'Play a game', () => me.games.length, 1], ['g10', 'Sampler', 'Play 10 different games', () => me.games.length, 10], ['g50', 'Regular', 'Play 50 different games', () => me.games.length, 50],
-  ['g100', 'Obsessed', 'Play 100 different games', () => me.games.length, 100], ['g150', 'Every single one', 'Play all 152 games', () => me.games.length, 152],
+  ['g100', 'Obsessed', 'Play 100 different games', () => me.games.length, 100], ['g150', 'Every single one', 'Play all 172 games', () => me.games.length, 172],
   ['r25', 'Warmed up', 'Finish 25 rounds', () => me.rounds, 25], ['r100', 'One more round', 'Finish 100 rounds', () => me.rounds, 100], ['r500', 'Thumbs of steel', 'Finish 500 rounds', () => me.rounds, 500],
   ['b5', 'Improving', 'Beat your best 5 times', () => me.bests, 5], ['b50', 'Record breaker', 'Beat your best 50 times', () => me.bests, 50],
   ['s3', 'Three in a row', 'Play 3 days in a row', () => me.streak, 3], ['s7', 'Perfect week', 'Play 7 days in a row', () => me.streak, 7], ['s30', 'Perfect month', 'Play 30 days in a row', () => me.streak, 30],
@@ -108,7 +108,7 @@ export function initLevel(startGame) {
   addEventListener('sic', e => { ON[e.detail.type]?.(e.detail); finish(); });
   // Forms and tools don't need to know about levels, so watch for them here.
   document.addEventListener('submit', e => { const f = { chatform: ['chatin', 'chat'], aiform: ['aiin', 'ask'] }[e.target.id]; if (f && $(f[0]).value.trim()) emit(f[1]); }, true);
-  const used = e => { const t = e.target.closest?.('#tools .tool'); if (t && e.target.closest('button,input,select,textarea,canvas')) { const name = t.querySelector('h2').textContent; if (!me.tools.includes(name)) emit('tool', { name }); } };
+  const used = e => { const t = e.target.closest?.('#tools .tool'); if (t && e.target.closest('button,input,select,textarea,canvas')) { const name = t.dataset.name; if (!me.tools.includes(name)) emit('tool', { name }); } };
   $('tools').addEventListener('click', used); $('tools').addEventListener('input', used);
   $('lvl').onclick = () => { $('me').showModal(); draw(); emit('pause'); };
   draw();

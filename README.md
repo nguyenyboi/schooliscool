@@ -1,6 +1,6 @@
 # School Is Cool
 
-A static site: 152 games, 10 tools, a proxy launcher, an offline AI, a bot chatroom and settings. No build step.
+A static site: 172 games, 21 tools, a proxy launcher, an offline AI, a bot chatroom and settings. No build step.
 
 Live at https://thathackerroblox.github.io/schooliscool/ once GitHub Pages is on.
 
@@ -31,6 +31,8 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/background.js` | The 13 animated backgrounds |
 | `js/lines.js` | 1,100+ extra lines for the bots, in plain text so more are easy to add |
 | `js/math.js` | Works out math asked in normal words, with steps, without the AI |
+| `js/games2.js`, `js/games3.js` | Newer games: boards, cards and puzzles, then the action ones |
+| `js/bubble.js` | What both chat rooms share: pictures, replies, reactions, the emoji picker |
 | `js/chat.js`, `js/brain.js` | The bots and their scenes, and how they understand and answer you |
 | `js/people.js` | Random bot names, personalities, and what they say when they join or leave |
 | `js/global.js`, `js/chat-server.js`, `supabase/schema.sql` | Chat with real people, the Supabase project it uses, and what everyone is allowed to do |
@@ -46,7 +48,7 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/prefs.js`, `js/settings.js` | Saved settings, and the Settings tab |
 | `model/` | SmolLM2-360M-Instruct (Q4_K_M GGUF), split into 45 MB parts for GitHub |
 | `vendor/` | wllama 4.1.0, which runs llama.cpp in the browser |
-| `img/covers/` | One cover per game, numbered by position in `games.js`. Add one when you add a game. |
+| `img/covers/` | One cover per game, numbered by position in `G`. Add one when you add a game, and give the game a kind in `js/arcade.js`. |
 
 ## Licenses
 
@@ -54,7 +56,7 @@ SmolLM2: Apache 2.0. wllama: MIT. Figtree and Cabin Sketch: OFL. Game icons: Twe
 
 ## Chat with real people
 
-It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql`, `supabase/accounts.sql`, `supabase/owner.sql`, `supabase/powers.sql`, `supabase/world.sql`, `supabase/names.sql` and `supabase/refresh.sql`, in that order, in its SQL editor and change those two. Never add a secret or `service_role` key.
+It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql`, `supabase/accounts.sql`, `supabase/owner.sql`, `supabase/powers.sql`, `supabase/world.sql`, `supabase/names.sql`, `supabase/refresh.sql` and `supabase/replies.sql`, in that order, in its SQL editor and change those two. Never add a secret or `service_role` key.
 
 The owner has a panel (Owner powers, in Chat and in Settings) to ban, mute, kick people off the whole site, bring them back, pick moderators and see the history. It can also warn people, give out tags and new names, post an announcement on the site, pin a message, turn on slow mode, block words, clear the chat and set off effects. To set the owner, run this in the SQL editor with their chat name:
 

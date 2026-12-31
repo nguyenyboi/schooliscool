@@ -1,5 +1,6 @@
 // Offline AI: SmolLM2-360M-Instruct running in the browser through wllama (llama.cpp in WebAssembly).
 // The weights ship with the site in 45 MB parts (GitHub's limit is 100 MB per file) and are cached after the first download.
+import { avatar } from './bubble.js';
 import { $, el } from './util.js';
 import { check, REFUSALS, HELP } from './safety.js';
 
@@ -79,7 +80,7 @@ export function initAI() {
   const log = $('ailog'), input = $('aiin'), send = $('aisend'), state = $('aistate'), track = $('aitrack');
   let history = [], ctl = null, last = '', safe = prefs.safe;
   const refusal = bad => bad.kind === 'help' ? HELP : REFUSALS[bad.kind];
-  const bubble = (text, me) => { const b = el('div', { className: 'b', textContent: text }); log.append(el('div', { className: 'msg' + (me ? ' me' : '') }, b)); log.scrollTop = log.scrollHeight; return b; };
+  const bubble = (text, me) => { const b = el('div', { className: 'b', textContent: text }); log.append(el('div', { className: 'msg' + (me ? ' me' : ' has') }, ...(me ? [] : [avatar('AI')]), b)); log.scrollTop = log.scrollHeight; return b; };
   const welcome = () => {
     log.replaceChildren(); history = []; last = '';
     bubble("Hi! I'm a small AI that runs entirely on your device, so nothing you type leaves it. I'm good for quick explanations, ideas and rewording. I get facts and math wrong sometimes, so double-check anything important.");

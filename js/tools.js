@@ -1,8 +1,10 @@
 import { el, store, calc } from './util.js';
 import { initTools2 } from './tools2.js';
 
+const ICONS = { 'Graphing calculator': '📈', Calculator: '🧮', Timer: '⏱️', Notes: '📝', 'Unit converter': '📏', 'Word counter': '🔢', 'Random picker': '🎯', 'Drawing pad': '🎨', 'Color picker': '🌈', 'Password maker': '🔑', 'File reader': '📂', 'Math solver': '➗', 'To-do list': '✅', Flashcards: '🗂️', 'Focus timer': '🍅', 'What do I need on the final?': '🎓', 'GPA calculator': '🏅', 'Typing test': '⌨️', 'Dice and coins': '🎲', 'Text changer': '🔤', 'Days until': '📅' };
+
 export function initTools(root) {
-  const tool = (title, html) => { const d = el('section', { className: 'tool', innerHTML: `<h2>${title}</h2>${html}` }); root.append(d); return [s => d.querySelector(s), s => [...d.querySelectorAll(s)]]; };
+  const tool = (title, html) => { const d = el('section', { className: 'tool', innerHTML: `<h2><i aria-hidden="true">${ICONS[title] || '🧰'}</i>${title}</h2>${html}` }); d.dataset.name = title; root.append(d); return [s => d.querySelector(s), s => [...d.querySelectorAll(s)]]; };
 
   { // Calculator
     const [q] = tool('Calculator', '<input inputmode="decimal" autocomplete="off" aria-label="Calculation"><div class="keys"></div>'), inp = q('input');
@@ -100,4 +102,7 @@ export function initTools(root) {
     };
   }
   initTools2(tool);
+  // Find a tool by name.
+  const q = el('input', { type: 'search', placeholder: 'Find a tool', oninput: () => { const t = q.value.trim().toLowerCase(); let n = 0; for (const s of root.querySelectorAll('.tool')) { s.hidden = !s.dataset.name.toLowerCase().includes(t); n += !s.hidden; } none.hidden = !!n; } }), none = el('p', { className: 'muted', textContent: 'No tool has that name.', hidden: true });
+  q.setAttribute('aria-label', 'Find a tool'); root.prepend(el('div', { className: 'toolhead' }, q, none));
 }

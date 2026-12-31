@@ -8,12 +8,12 @@ import { THEMES, BACKGROUNDS } from './settings.js';
 export function initSearch({ show, play, surprise }) {
   const box = $('find'), inp = $('findin'), list = $('findlist'); let shown = [], at = 0;
   const TABS = { main: 'Main', games: 'Games', tools: 'Tools', proxies: 'Proxies', ai: 'AI', chat: 'Chat', settings: 'Settings' };
-  const tool = s => () => { show('tools'); requestAnimationFrame(() => { s.scrollIntoView({ block: 'center' }); s.querySelector('input,textarea,select,button')?.focus({ preventScroll: true }); s.classList.add('found'); setTimeout(() => s.classList.remove('found'), 1500); }); };
+  const tool = s => () => { show('tools'); const f = document.querySelector('.toolhead input'); if (f.value) { f.value = ''; f.oninput(); } requestAnimationFrame(() => { s.scrollIntoView({ block: 'center' }); s.querySelector('input,textarea,select,button')?.focus({ preventScroll: true }); s.classList.add('found'); setTimeout(() => s.classList.remove('found'), 1500); }); };
   const items = [
     ...Object.entries(TABS).map(([k, t]) => ({ t, kind: 'Tab', go: () => show(k) })),
     { t: 'Surprise me', kind: 'Random game', go: surprise }, { t: 'My progress', kind: 'Levels and challenges', go: () => $('lvl').click() },
     ...gameNames().map(t => ({ t, kind: 'Game', go: () => play(t) })),
-    ...[...document.querySelectorAll('#tools .tool')].map(s => ({ t: s.querySelector('h2').textContent, kind: 'Tool', go: tool(s) })),
+    ...[...document.querySelectorAll('#tools .tool')].map(s => ({ t: s.dataset.name, kind: 'Tool', go: tool(s) })),
     ...Object.entries(THEMES).map(([k, t]) => ({ t: `${t} theme`, kind: 'Theme', go: () => prefs.save({ theme: k }) })),
     ...Object.entries(BACKGROUNDS).map(([k, t]) => ({ t: `${t.replace(/ \(.*/, '')} background`, kind: 'Background', go: () => prefs.save({ bg: k }) })),
     ...[...document.querySelectorAll('#plink option')].filter(o => o.value).map(o => ({ t: o.textContent, kind: `Proxy, ${o.parentNode.label}`, go: () => { show('proxies'); $('plink').value = o.value; $('plaunch').click(); } })),

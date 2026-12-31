@@ -4,6 +4,7 @@ import { $, el, pick, store, emit } from './util.js';
 import { engine, SLOTS } from './ai.js';
 import { ROLES, newcomer, mention, BYE, BYE_BACK, HELLO, HELLO_BACK, AGAIN, AGAIN_BACK } from './people.js';
 import { gameNames, bestScores } from './arcade.js';
+import { avatar, clock, group, reactions, reactRow, quote, flash, emojiButton, answering, jumper } from './bubble.js';
 import { understand, clean, keyword, RECALL } from './brain.js';
 import { solve, quiz, show } from './math.js';
 import { check } from './safety.js';
@@ -135,7 +136,7 @@ export function initChat() {
   }
   function members() {
     $('members').replaceChildren(...here().map(p => {
-      const b = el('button', { type: 'button', title: `Talk to ${p.name}` }, p.name, el('small', { textContent: p.bio })), li = el('li', {}, b);
+      const b = el('button', { type: 'button', title: `Talk to ${p.name}` }, avatar(p.name, p.c), el('span', {}, p.name, el('small', { textContent: p.bio }))), li = el('li', {}, b);
       b.onclick = () => { $('chatin').value = `@${p.name} ` + $('chatin').value.replace(/^@\w+ /, ''); $('chatin').focus(); };
       li.style.setProperty('--c', p.c); return li;
     }));
@@ -181,13 +182,21 @@ export function initChat() {
   // With no name set, {you} is dropped along with its comma.
   const fill = (s, v) => (v.you ? s : s.replace(/(^|\s|,\s)\{you\}/g, ' ').replace(/\s+(?=[.,!?])/g, '').trim()).replace(/\{(\w+)\}/g, (all, k) => v[k] ?? all);
 
-  function post(p, text) {
+  const reply = answering($('chatform'), $('chatin')), jump = jumper(log), felt = new WeakMap(); emojiButton($('chatform'), $('chatin'));
+  const feel = t => /\b(sad|cry|lost|died|failed|sick|hurt|miss|sorry|bad day)\b/i.test(t) ? '😢' : /\b(lol|lmao|haha\w*|funny|joke|meme)\b|😂|💀/i.test(t) ? '😂' : /\b(won|beat|win|record|best|sick|fire|awesome|epic|w)\b|🔥/i.test(t) ? '🔥' : /\b(love|thanks?|thx|nice|sweet|cute)\b|❤/i.test(t) ? '❤️' : /!\s*$|\b(what|whoa|wow|omg|really)\b/i.test(t) ? pick(['😮', '😂']) : pick(['👍', '😂', '👍', '🔥']);
+  function react(m, by, e) { const map = felt.get(m) || {}, end = atEnd(), list = map[e] || []; map[e] = list.includes(by) ? list.filter(x => x !== by) : [...list, by]; felt.set(m, map); reactions(m, map, 'you', x => react(m, 'you', x)); if (end) log.scrollTop = log.scrollHeight; }
+  function post(p, text, re) {
     const end = atEnd() || p === null, m = el('div', { className: 'msg' + (p ? '' : ' me') });
-    if (p) { m.style.setProperty('--c', p.c); m.append(el('span', { className: 'who', textContent: p.name })); lastBy = p; }
-    m.append(el('div', { className: 'b', textContent: text })); log.append(m);
+    const at = Date.now(), body = el('div', { className: 'b', textContent: text }), dots = el('button', { type: 'button', className: 'dots', textContent: '⋯', onclick: () => {
+      const open = m.querySelector('.acts'); if (open) return open.remove(); const box = el('div', { className: 'acts' }, reactRow(e => { box.remove(); react(m, 'you', e); }), ...(p ? [el('button', { type: 'button', className: 'btn', textContent: 'Reply', onclick: () => { box.remove(); reply.set({ row: m, p, name: p.name, text }); } })] : [])); m.append(box); box.scrollIntoView({ block: 'nearest' });
+    } });
+    dots.setAttribute('aria-label', 'Options for this message'); m.dataset.by = p ? p.name : 'you'; m.dataset.at = at; if (p) { m.classList.add('has'); m.style.setProperty('--c', p.c); m.append(avatar(p.name, p.c)); lastBy = p; }
+    m.append(el('span', { className: 'who' }, p ? p.name : 'You', clock(at)), ...(re ? [quote(re.name, re.text, () => re.row.isConnected && flash(re.row))] : []), ...(p ? [body, dots] : [dots, body])); log.append(m); group(log);
+    // Someone in the room often reacts to what you or another bot said.
+    if (Math.random() < (p ? .12 : .4)) { const face = feel(text); setTimeout(() => { const by = pick(here().filter(x => x !== p)); if (by && m.isConnected && visible) react(m, by.name, face); }, 1200 + Math.random() * 3500); }
     convo.push({ p, at: Date.now(), text: you() ? text.replaceAll(you(), 'Sam') : text }); if (convo.length > 12) convo.shift();
     while (log.children.length > 200) log.firstChild.remove();
-    if (end) log.scrollTop = log.scrollHeight;
+    if (end) log.scrollTop = log.scrollHeight; else jump.missed();
   }
   const showTyping = () => { const n = [...typers].map(p => p.name); typing.textContent = !n.length ? '' : n.length === 1 ? `${n[0]} is typing…` : n.length === 2 ? `${n[0]} and ${n[1]} are typing…` : 'Several people are typing…'; };
   // Each bot's mind reads its own personality once, which takes a few seconds; after that its replies are quick.
@@ -419,7 +428,7 @@ export function initChat() {
   }
 
   for (let n = 5 + (Math.random() < .5), i = 0, roles = [...ROLES].sort(() => Math.random() - .5); i < n; i++) join(newcomer(roles[i], here()));
-  $('chatform').onsubmit = e => { e.preventDefault(); const m = $('chatin').value.trim(); if (!m) return; $('chatin').value = ''; post(null, m); answer(m); };
+  $('chatform').onsubmit = e => { e.preventDefault(); const m = $('chatin').value.trim(); if (!m) return; $('chatin').value = ''; const re = reply.take(); post(null, m, re); answer(re && !/^@/.test(m) && people.has(re.p.name) ? `@${re.p.name} ${m}` : m); };
   const sleep = () => { clearTimeout(timer); newTurn(); hush(); };
   function note() {
     $('smartrow').hidden = !engine.ready; if (!engine.ready) return;

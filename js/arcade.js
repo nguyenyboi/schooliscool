@@ -5,9 +5,20 @@ import { initSandbox, NAME as SANDBOX } from './sandbox.js';
 import { initBattle, NAME as BATTLE } from './battle.js';
 
 // Not canvas games like the others: they have their own screens, so they have no "make".
-G.push([SANDBOX, '🧪', '#ffd36e', 'Over 200 elements that fall, burn, melt, grow and explode. Like Sandboxels.', null],
+// They stay at 150 and 151, whatever is added after them, because covers are numbered.
+G.splice(150, 0, [SANDBOX, '🧪', '#ffd36e', 'Over 200 elements that fall, burn, melt, grow and explode. Like Sandboxels.', null],
   [BATTLE, '⚔️', '#ff7a6b', 'Draw armies, then watch them fight. Soldiers, zombies, dragons and more. Like Battle Draw.', null]);
 export const ENDLESS = [SANDBOX, BATTLE]; // no rounds to finish, so never the daily challenge
+
+// What kind each game is, by its place in G. Anything not listed is "arcade".
+const KINDS = {
+  action: [4, 15, 42, 52, 53, 55, 57, 71, 82, 90, 91, 92, 97, 99, 104, 105, 125, 126, 137, 138, 151, 164, 165, 166, 167, 168, 170, 171],
+  puzzle: [6, 17, 18, 20, 21, 22, 30, 34, 36, 37, 49, 54, 58, 61, 62, 66, 68, 69, 72, 75, 78, 87, 94, 103, 110, 122, 128, 129, 140, 142, 144, 145, 155, 159, 160],
+  board: [24, 25, 51, 56, 86, 141, 146, 152, 153, 154, 156, 157, 158], sports: [5, 26, 27, 31, 33, 40, 45, 47, 67, 80, 83, 85, 88, 98, 102, 108, 111, 112, 117, 119, 120, 149],
+  drive: [14, 16, 23, 32, 44, 65, 70, 76, 77, 84, 89, 93, 101, 114, 116, 139, 162, 163], quick: [10, 12, 13, 19, 28, 29, 35, 38, 60, 95, 106, 107, 118, 127, 130, 131, 134, 135, 136, 143, 147],
+  sim: [39, 41, 48, 50, 63, 73, 81, 109, 115, 133, 148, 150],
+}, LABELS = { all: 'All', action: 'Action', arcade: 'Arcade', puzzle: 'Puzzle', board: 'Board and cards', sports: 'Sports', drive: 'Driving and flying', quick: 'Quick taps', sim: 'Build and make' }, FRESH = 152;
+const kindOf = i => Object.keys(KINDS).find(k => KINDS[k].includes(i)) || 'arcade';
 
 const best = (n, v) => { const b = store.get('best', {}); if (v > (b[n] || 0)) { b[n] = v; store.set('best', b); } return b[n] || 0; };
 export const bestScores = () => store.get('best', {});
@@ -15,7 +26,7 @@ export const gameNames = () => G.map(g => g[0]);
 
 export function initGames() {
   const cv = $('cv'), ctx = cv.getContext('2d'), art = i => `img/covers/${i}.webp`;
-  let favs = store.get('favs', []), recent = store.get('recent', []), paused = false, index = 0;
+  let favs = store.get('favs', []), recent = store.get('recent', []), paused = false, index = 0, kind = 'all';
 
   const cards = G.map(([n, , color], i) => {
     const small = el('small'), star = el('button', { className: 'star', textContent: '★' });
@@ -23,22 +34,28 @@ export function initGames() {
     star.onclick = () => { favs = favs.includes(n) ? favs.filter(f => f !== n) : [...favs, n]; store.set('favs', favs); mark(); apply(); };
     mark();
     const card = el('article', { className: 'card' }, el('button', { onclick: () => start(i) }, el('img', { src: '', loading: 'lazy', alt: '', width: 320, height: 320 }), el('b', { textContent: n }), small), star);
+    if (i >= FRESH) card.append(el('i', { className: 'new', textContent: 'New' }));
     card.querySelector('img').src = art(i);
     card.style.setProperty('--c', color);
-    return { card, small, n, how: G[i][3], i };
+    return { card, small, n, how: G[i][3], i, kind: kindOf(i) };
   });
+  // ---- kinds and rows ----
+  const chips = Object.entries(LABELS).map(([k, t]) => { const b = el('button', { type: 'button', className: 'chip', onclick: () => { kind = k; apply(); } }, t, el('small', { textContent: k === 'all' ? cards.length : cards.filter(c => c.kind === k).length })); b.dataset.k = k; return b; }); $('cats').append(...chips);
+  const row = (title, list) => list.length ? [el('section', { className: 'shelf' }, el('h3', { textContent: title }), el('div', {}, ...list.map(c => { const b = el('button', { type: 'button', onclick: () => start(c.i) }, el('img', { src: art(c.i), alt: '', width: 320, height: 320, loading: 'lazy' }), el('b', { textContent: c.n }), el('small', { textContent: bestScores()[c.n] ? `Best ${bestScores()[c.n]}` : LABELS[c.kind] })); b.style.setProperty('--c', G[c.i][2]); return b; })))] : [];
+  let order0 = null; const shelves = () => { order0 ??= cards.slice(FRESH).sort(() => Math.random() - .5); $('shelves').replaceChildren(...row('Keep playing', recent.slice(0, 12).map(n => cards.find(c => c.n === n)).filter(Boolean)), ...row('New games', order0)); };
   $('list').append(...cards.map(c => c.card));
 
   const apply = () => {
     const q = $('q').value.trim().toLowerCase(), only = $('favs').getAttribute('aria-pressed') === 'true', b = bestScores();
     const rank = c => { const r = recent.indexOf(c.n); return r < 0 ? 1e3 : r; };
-    const order = { default: (p, r) => p.i - r.i, az: (p, r) => p.n.localeCompare(r.n), best: (p, r) => (b[r.n] || 0) - (b[p.n] || 0) || p.i - r.i, recent: (p, r) => rank(p) - rank(r) || p.i - r.i }[$('sort').value];
+    const order = { default: (p, r) => p.i - r.i, az: (p, r) => p.n.localeCompare(r.n), new: (p, r) => r.i - p.i, best: (p, r) => (b[r.n] || 0) - (b[p.n] || 0) || p.i - r.i, recent: (p, r) => rank(p) - rank(r) || p.i - r.i }[$('sort').value];
     let shown = 0;
     [...cards].sort(order).forEach((c, k) => {
-      c.card.style.order = k; c.small.textContent = b[c.n] ? 'Best ' + b[c.n] : 'Not played yet';
-      const ok = (c.n + ' ' + c.how).toLowerCase().includes(q) && (!only || favs.includes(c.n));
+      c.card.style.order = k; c.small.textContent = b[c.n] ? 'Best ' + b[c.n] : LABELS[c.kind];
+      const ok = (kind === 'all' || c.kind === kind) && (c.n + ' ' + c.how).toLowerCase().includes(q) && (!only || favs.includes(c.n));
       c.card.hidden = !ok; shown += ok;
     });
+    for (const c of chips) c.setAttribute('aria-pressed', c.dataset.k === kind); $('shelves').hidden = !!q || only || kind !== 'all' || $('sort').value !== 'default'; if (!$('shelves').hidden) shelves();
     $('count').textContent = shown ? `${shown} ${shown === 1 ? 'game' : 'games'}` : only && !q ? 'No favorites yet. Tap the star on a game to add it.' : 'No games match that search.';
   };
   $('q').oninput = $('sort').onchange = apply;
@@ -57,15 +74,18 @@ export function initGames() {
     recent = [n, ...recent.filter(r => r !== n)].slice(0, 30); store.set('recent', recent);
     $('browse').hidden = true; $('play').hidden = false; $('name').textContent = n; $('how').textContent = how; scrollTo(0, 0); emit('play', { name: n });
     if (!make) { $('play').hidden = true; screens[n].open(); return; }
-    let last = performance.now(), acc = 0;
+    let last = performance.now(), acc = 0, moved = true, done = false;
+    const finish = () => { if (done) return; done = moved = true; const record = score > best(n, 0); best(n, score); emit('round', { name: n, score, record }); if (!game.d) banner(); }; // a tap can end a game too, not only a step
+    const banner = () => { const t = game.msg || 'Game over'; ctx.fillStyle = '#0b1814cc'; ctx.fillRect(0, 185, 400, 125); text(t, 200, 230, Math.min(44, 620 / t.length)); text('Press Restart or R', 200, 280, 22); };
     const loop = now => {
       raf = requestAnimationFrame(loop);
       acc = paused ? 0 : acc + Math.min(100, now - last); last = now;
       while (acc >= 16.6) {
-        acc -= 16.6; if (over) continue;
-        ctx.clearRect(0, 0, 400, 500); game.u();
-        if (over) { const record = score > best(n, 0); best(n, score); emit('round', { name: n, score, record }); ctx.fillStyle = '#0b1814cc'; ctx.fillRect(0, 185, 400, 125); text('Game over', 200, 230, 44); text('Press Restart or R', 200, 280, 22); }
+        acc -= 16.6; if (over) { finish(); continue; }
+        if (!game.d) ctx.clearRect(0, 0, 400, 500); // newer games draw once a frame in d(), however many steps that took
+        game.u(); moved = true; if (over) finish();
       }
+      if (moved && game?.d) { ctx.clearRect(0, 0, 400, 500); game.d(); if (over) banner(); } moved = false;
       $('info').textContent = paused ? 'Paused' : `Score ${score}   Best ${Math.max(score, best(n))}`;
     };
     raf = requestAnimationFrame(loop);
@@ -97,6 +117,7 @@ export function initGames() {
   addEventListener('keydown', e => {
     if (!game || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('nav,dialog,.quick')) return;
     const onButton = e.target.tagName === 'BUTTON', k = e.key;
+    if (game.key && !paused && !over && !(onButton && k === 'Enter') && game.key(k)) return e.preventDefault();
     if (k === ' ' && onButton) return;
     if (DIR[k] || k === ' ') e.preventDefault();
     if (!e.repeat) { if (k === 'r') return start(index); if (k === 'p') return setPause(!paused); if (k === 'f') return full(); if (k === 'Escape' && !document.fullscreenElement) return $('back').click(); }
