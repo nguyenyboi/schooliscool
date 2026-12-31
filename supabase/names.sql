@@ -1,5 +1,15 @@
--- Names people pick for themselves. Run after world.sql. No slurs, sexual words, cussing, or pretending to run the site.
+-- Names people pick for themselves. Run after world.sql. Letters, symbols, emoji and text faces are fine.
+-- No slurs, sexual words, cussing, or pretending to run the site.
 -- Everything is checked here, on the server, so the website can trust every name it gets.
+
+-- Turns fancy letters back into plain ones: accents, fullwidth, bold, bubbles, small capitals, upside down, and letters from other alphabets that look the same.
+create function chat.plain(p text) returns text language sql immutable set search_path = '' as $$
+  select translate(lower(regexp_replace(normalize(p, NFKD), '[\u0300-\u036f\u0483-\u0489\u20d0-\u20ff\ufe0f]', '', 'g')), 'авеёзиіїкмнорстухцьѕјһԁԛԝпгαβεηικνορσςτυχωγμϲƒđðøłħıɑɡɢʙʜɪʟɴʀʏꜰꜱᴀᴄᴅᴇᴊᴋᴍᴏᴘᴛᴜᴠᴡᴢʞɔɟǝɐɥɹʇʌʍʎᴉɯƃß₵₦₲ŧƙɓɗɖʂƈɨʉɛӄҡқცყասոհօ🅐🅑🅒🅓🅔🅕🅖🅗🅘🅙🅚🅛🅜🅝🅞🅟🅠🅡🅢🅣🅤🅥🅦🅧🅨🅩🅰🅱🅲🅳🅴🅵🅶🅷🅸🅹🅺🅻🅼🅽🅾🅿🆀🆁🆂🆃🆄🆅🆆🆇🆈🆉🇦🇧🇨🇩🇪🇫🇬🇭🇮🇯🇰🇱🇲🇳🇴🇵🇶🇷🇸🇹🇺🇻🇼🇽🇾🇿ғҝң', 'abeeeniikmhopctyxubsjhdqwnrabenikvopoctuxwyucfddolhiaggbhilnryfsacdejkmoptuvwzkcfeahrtvwyimgbcngtkbddsciuekkkcywunhoabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzfkn') $$;
+-- Whether it can be a name at all: 2 to 20 characters, nothing invisible, no piles of accents, no giant characters.
+create function chat.name_shape(p text) returns boolean language sql immutable set search_path = '' as $$
+  select coalesce(char_length(p) between 2 and 20 and p = btrim(p) and p !~ '  ' and p !~ '^[0-9 ]+$'
+    and p !~ '[\u0001-\u001f\u007f-\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180f\u2000-\u200f\u2028-\u202f\u205f-\u206f\u2800\u3000\u3164\ufdfd\ufe00-\ufe0e\ufeff\uffa0\ufff0-\uffff\ue000-\uf8ff\ua9c5\U00012000-\U000123ff\U00012400-\U0001254f\U0001d173-\U0001d17a\U000e0000-\U0010ffff]'
+    and p !~ '[\u0300-\u036f\u0483-\u0489\u0610-\u061a\u064b-\u065f\u0e31\u0e34-\u0e3a\u0e47-\u0e4e\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{3}', false) $$;
 create function chat.name_fine(p text) returns boolean language plpgsql immutable set search_path = '' as $$
 declare
   -- Bad anywhere in a name. The + catches stretched ones.
@@ -9,16 +19,22 @@ declare
   -- Bad only as a word of their own: "BigAss", "ass_man" or "ass99", but not "Class".
   words constant text := '^(semen|kys|ass|asses|azz|arse|anal|anus|tit|cum|cock|cuck|thot|hoe|hoes|hell|prick|boner|orgy|puta|puto|verga|joder|wtf|mf|mofo|negro|negr[oa]s|spics?|kikes?|heil|isis|69|homo|fap|bj|dong|schlong|pee|poop|crap|turd|mod|mods|sexy|virgin|kink|kinky|lewd|thicc|simp|gypsy|savage?rape)$';
   boss constant text := 'owner|admin|moderator|staff|official|system|someone|everyone';
-  low text := lower(p); parts text[]; one text; v text;
+  -- Bad pictures, stars instead of letters, links, and the worst words in some other languages.
+  other constant text := '[卐卍࿕࿖࿗࿘🖕凸🍆💦]|╭ ?∩ ?╮|8 ?[=-]{2,} ?[d>)]|\( ?[.o•·] ?y ?[.o•·] ?\)|\( ?[.•·] ?\) ?\( ?[.•·] ?\)|f[*#%•●]+c?k|sh[*#%•●]+t|b[*#%•●]+tch|c[*#%•●]+nt|d[*#%•●]+ck|n[*#%•●]+g+[ea*#%•●]|p[*#%•●]+(ssy|rn|nis)|s[*#%•●]+x|f[*#%•●]+g|r[*#%•●]+pe|://|[a-z0-9]\.(com|net|org|gg|io|me|tv|ly|xyz)|'
+    || 'хуй|хуе|пизд|бля|ебат|ебан|сука|пидор|мудак|傻逼|操你|肏|屄|尼哥|妈的|ちんこ|まんこ|チンコ|マンコ|セックス|死ね|씨발|시발|병신|새끼|شرموط|địt|đụ|lồn|cặc|đéo';
+  sym constant text := '$@!|€¢£+×'; -- used as letters: s a i i e c l t x
+  flat text := chat.plain(p); cased text := regexp_replace(normalize(p, NFKC), '([a-z])([A-Z])', '\1 \2', 'g');
+  low text; parts text[]; one text; v text;
 begin
-  if p is null or p !~ '^[A-Za-z0-9_]{3,20}$' or p !~ '[A-Za-z].*[A-Za-z]' or p ~ '\d{6}' or p ~ '^_|_$|__' then return false; end if;
-  -- the words in it: split where a capital, a number or an underscore starts one
-  parts := regexp_split_to_array(lower(regexp_replace(regexp_replace(p, '([a-z])([A-Z])', '\1 \2', 'g'), '([A-Za-z])([0-9])|([0-9])([A-Za-z])', '\1\3 \2\4', 'g')), '[ _]+')
-    || regexp_split_to_array(translate(lower(regexp_replace(p, '([a-z])([A-Z])', '\1 \2', 'g')), '013457', 'oieast'), '[ _]+');
+  if not chat.name_shape(p) or lower(normalize(p, NFC)) ~ other or flat ~ other or regexp_replace(flat, '[^0-9]', '', 'g') ~ '^\d{7}' or flat ~ '\d{6}' then return false; end if;
+  -- the words in it: split where a capital, a number or a symbol starts one
+  cased := chat.plain(cased);
+  parts := regexp_split_to_array(regexp_replace(cased, '([a-z])([0-9])|([0-9])([a-z])', '\1\3 \2\4', 'g'), '[^a-z0-9]+')
+    || regexp_split_to_array(translate(cased, '013457' || sym, 'oieast' || 'saiieclt' || 'x'), '[^a-z]+');
   foreach one in array parts loop if one ~ words or regexp_replace(one, '(.)\1{2,}', '\1', 'g') ~ words then return false; end if; end loop;
-  low := regexp_replace(replace(low, '_', ''), fine, '.', 'g');
+  low := regexp_replace(regexp_replace(flat, '[^a-z0-9]', '', 'g'), fine, '.', 'g');
   if low ~ '[a-z][^0-9]*[a-z][0-9]{2,}$' and length(regexp_replace(low, '[^a-z]', '', 'g')) > 5 then low := regexp_replace(low, '[0-9]+$', ''); end if; -- the number after a name is only a number
-  foreach v in array array[low, translate(low, '013456789', 'oieasgtbg'), translate(low, '013456789', 'oleasgtbg'), regexp_replace(low, '[0-9]', '', 'g'), translate(low, '013457l|', 'oieasti')] loop
+  foreach v in array array[low, regexp_replace(regexp_replace(translate(regexp_replace(flat, '([a-z]{4})[0-9]+$', '\1'), '013457' || sym, 'oieast' || 'saiieclt' || 'x'), '[^a-z]', '', 'g'), fine, '.', 'g'), case when p ~ '[ʞɔɟǝɐɥɹʇʍʎᴉɯƃ]' then translate(reverse(low), 'n', 'u') else '' end, translate(low, '013456789', 'oieasgtbg'), translate(low, '013456789', 'oleasgtbg'), regexp_replace(low, '[0-9]', '', 'g'), translate(low, '013457l|', 'oieasti')] loop
     foreach one in array array[v, regexp_replace(v, '([a-z])\1{2,}', '\1', 'g'), regexp_replace(v, '([a-z])\1{2,}', '\1\1', 'g')] loop
       if one ~ bad or one ~ boss then return false; end if;
     end loop;
@@ -26,9 +42,10 @@ begin
   return true;
 end $$;
 
--- Two names that look the same can't both exist: SaltyTurnip295 and Salty_Turnip295, or Bill and Bi1l.
-create function chat.looks(p text) returns text language sql immutable set search_path = '' as $$ select translate(replace(lower(p), '_', ''), '01i5', 'olls') $$;
-alter table chat.users drop constraint users_name_check, add constraint users_name_check check (name ~ '^[A-Za-z0-9_]{3,20}$'), add column renamed timestamptz;
+-- Two names that look the same can't both exist: SaltyTurnip295 and ★Salty_Turnip295★, or Bill and Bi1l.
+create function chat.looks(p text) returns text language sql immutable set search_path = '' as $$
+  select translate(case when length(a) >= 4 then a else replace(chat.plain(p), ' ', '') end, '01i5', 'olls') from (select regexp_replace(chat.plain(p), '[^a-z0-9]', '', 'g') a) x $$;
+alter table chat.users drop constraint users_name_check, add constraint users_name_check check (char_length(name) between 2 and 20), add column renamed timestamptz;
 create unique index users_name_looks on chat.users (chat.looks(name));
 
 select chat.patch('public.chat_join', '    s := encode(', $b$    if not chat.name_fine(p_name) then return '{"error":"bad"}'; end if;
@@ -44,7 +61,7 @@ create function public.chat_name(p_secret text, p_name text) returns jsonb langu
 declare me chat.users := chat.me(p_secret); n text := btrim(p_name);
 begin
   if me.id is null or me.banned then return '{"error":"denied"}'; end if;
-  if n is null or n !~ '^[A-Za-z0-9_]{3,16}$' then return '{"error":"shape"}'; end if;
+  if not chat.name_shape(n) then return '{"error":"shape"}'; end if;
   if n = me.name then return jsonb_build_object('name', n); end if;
   if not chat.name_fine(n) or exists (select 1 from chat.state s, unnest(s.words) x where strpos(chat.looks(n), chat.looks(replace(x, ' ', ''))) > 0) then return '{"error":"bad"}'; end if;
   if me.renamed > now() - interval '10 minutes' and not me.owner then return jsonb_build_object('error', 'wait', 'until', chat.ms(me.renamed + interval '10 minutes')); end if;

@@ -41,7 +41,7 @@ export function initPeople(bots) {
   const call = (fn, args) => rpc(`chat_${fn}`, { p_secret: secret, ...args });
   const connect = () => starting ??= (async () => {
     say('Connecting…'); secret = store.get('chatkey', ''); let who;
-    for (let i = 0; !who; i++) try { who = await call('join', { p_name: wanted || newcomer(ROLES[0], []).name }); } catch (e) { if (wanted || e.code !== 'name' || i > 4) throw e; } // that name was taken: try another
+    for (let i = 0; !who; i++) try { who = await call('join', { p_name: wanted || newcomer(ROLES[0], []).name }); } catch (e) { if (wanted || !['name', 'bad'].includes(e.code) || i > 4) throw e; } // that name was taken: try another
     if (who.secret) store.set('chatkey', secret = who.secret); // this is what makes you the same person next time
     ({ id: me, name, admin, role, by, banned, closed } = who); reason = who.why; clock = who.now - Date.now(); until = who.until || 0;
     badge(); look();

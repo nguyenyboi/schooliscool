@@ -55,7 +55,7 @@ export function newcomer(role, here) {
 }
 
 // Real people start with a name from the same word lists and can pick their own. The server checks those (supabase/names.sql).
-export const realName = n => /^[A-Za-z0-9_]{3,20}$/.test(n);
+export const realName = n => typeof n === 'string' && n.length > 1 && [...n].length <= 20 && !/[\u0000-\u001f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(n);
 
 // Did you mean this bot? "@Sleepy", the full name, or its second word at the start or end of a message ("waffle, you there?").
 // Returns the message without the name, or null.

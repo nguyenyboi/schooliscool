@@ -284,3 +284,4 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
 #powers .drop{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;padding:30px 14px;border:2px dashed var(--line);border-radius:14px;font-weight:600}#powers .drop:is(:hover,.over){border-color:var(--accent);background:var(--raise)}#powers .drop:focus-visible{outline:3px solid var(--accent)}#powers .acts [aria-pressed=true]{background:var(--accent);color:var(--on)}#powers .acts{align-items:center}#powers>.bar{flex-wrap:wrap}
 #powers .every input[type=checkbox]{width:20px}
 #pme .btn{padding:4px 11px;min-height:0;font-size:.82rem;margin-left:8px;vertical-align:middle}#prules .setting{max-width:320px;margin-top:14px}#prules .setting input{width:100%}#pnamesaid{margin:6px 0 4px;font-size:.88rem}#pnamerow[hidden],#pnamesaid[hidden]{display:none}
+.msg .who,#pme{unicode-bidi:isolate;overflow-wrap:anywhere}
