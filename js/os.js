@@ -1,6 +1,6 @@
 // Test OS: a desktop like Windows 11 on top of the site. Each tab is an app: a window with its own copy of the site that only shows that tab
 // (index.html?app=games, see "app" in js/prefs.js). The browser is made here and uses the links in js/links.js.
-import { $, el, store } from './util.js';
+import { $, el, store, calm } from './util.js';
 import { gameNames } from './arcade.js';
 import { LINKS } from './links.js';
 
@@ -14,6 +14,25 @@ const BAR = 48, small = () => innerWidth < 700;
 let root = null, desk, dock, start, time, wins = new Map(), top = 1, front = null, active = null, ticking, onexit;
 export const running = () => !!root;
 
+// ---- movement ---- (only transforms and opacity, so the pages in the windows aren't laid out again on every frame)
+const still = () => calm.matches || !prefs.motion, OUT = 'cubic-bezier(.16,1,.3,1)', IN = 'cubic-bezier(.5,0,.75,.2)';
+function anim(w, frames, duration, easing, done) {
+  w.anim?.cancel(); w.anim = null; if (still()) return done?.();
+  const a = w.anim = w.box.animate(frames, { duration, easing, fill: 'both' }); a.onfinish = () => { if (w.anim !== a) return; done?.(); a.cancel(); w.anim = null; };
+}
+// Changes where a window is, then plays it as one glide from where it was.
+function glide(w, change, ms = 320) {
+  const a = w.box.getBoundingClientRect(); w.anim?.cancel(); w.box.style.transform = ''; change(); const b = w.box.getBoundingClientRect(); if (!a.width || !b.width) return;
+  if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.width - b.width) + Math.abs(a.height - b.height) < 1) return;
+  anim(w, [{ transformOrigin: '0 0', transform: `translate(${a.x - b.x}px,${a.y - b.y}px) scale(${a.width / b.width},${a.height / b.height})` }, { transformOrigin: '0 0', transform: 'none' }], ms, OUT);
+}
+// Small and see-through, on top of the window's taskbar button.
+function docked(w) {
+  const t = dock.querySelector(`[data-app=${w.app}]`).getBoundingClientRect(), b = w.box; return { opacity: 0, transform: `translate(${t.x + t.width / 2 - b.offsetLeft - b.offsetWidth / 2}px,${t.y + t.height / 2 - b.offsetTop - b.offsetHeight / 2}px) scale(.12)` };
+}
+const REST = { opacity: 1, transform: 'none' };
+const hop = k => { if (!still()) dock.querySelector(`[data-app=${k}] .oicon`).animate([{ transform: 'none' }, { transform: 'scale(.78)' }, { transform: 'translateY(-5px) scale(1.06)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); };
+
 // ---- windows ----
 function place(w) {
   const all = w.max || small(), s = w.box.style; w.box.classList.toggle('max', all); w.maxb.replaceChildren(svg(all ? 'back' : 'max'));
@@ -22,15 +41,15 @@ function place(w) {
   s.left = `${w.x}px`; s.top = `${w.y}px`; s.width = `${w.w}px`; s.height = `${w.h}px`;
 }
 function focus(w) {
-  menu(false); if (!w) { front = null; } else { w.min = false; w.box.hidden = false; if (front !== w) w.box.style.zIndex = ++top; front = w; }
+  menu(false); if (!w) { front = null; } else { if (w.min) { w.min = false; w.box.hidden = false; anim(w, [docked(w), REST], 340, OUT); } if (front !== w) w.box.style.zIndex = ++top; front = w; }
   for (const o of wins.values()) o.box.classList.toggle('front', o === front); tasks();
 }
 const next = () => focus([...wins.values()].filter(w => !w.min).sort((a, b) => b.box.style.zIndex - a.box.style.zIndex)[0]);
 const inside = w => { try { return w.frame.contentWindow.document && w.app !== 'browser' ? w.frame.contentWindow : null; } catch { return null; } };
 const tell = (w, type, detail) => { const f = inside(w); if (f) f.dispatchEvent(new f.CustomEvent(type, { detail })); };
-function minimize(w) { tell(w, 'sic', { type: 'pause' }); w.min = true; w.box.hidden = true; next(); }
-function close(w) { w.stop?.(); w.box.remove(); wins.delete(w.app); next(); }
-const toggle = w => { w.max = !w.max; place(w); };
+function minimize(w) { tell(w, 'sic', { type: 'pause' }); w.min = true; anim(w, [REST, docked(w)], 260, IN, () => { w.box.hidden = true; }); next(); }
+function close(w) { w.stop?.(); wins.delete(w.app); w.box.inert = true; w.box.style.pointerEvents = 'none'; anim(w, [REST, { opacity: 0, transform: 'scale(.9)' }], 170, 'ease-in', () => w.box.remove()); next(); }
+const toggle = w => glide(w, () => { w.max = !w.max; place(w); });
 
 export function openApp(app, { game, at } = {}) {
   if (!root || !APPS[app]) return; const had = wins.get(app);
@@ -42,24 +61,40 @@ export function openApp(app, { game, at } = {}) {
   w.frame = el('iframe', { title: name, allow: 'fullscreen; autoplay; clipboard-write; gamepad', allowFullscreen: true }); w.box.append(bar);
   if (app === 'browser') browser(w); else {
     w.frame.src = `index.html?app=${app}${game ? `&game=${encodeURIComponent(game)}` : ''}#/${app}`; w.box.append(w.frame);
-    w.frame.onload = () => { inside(w)?.addEventListener('pointerdown', () => { if (front !== w || !start.hidden) focus(w); }, true); keyboard(w); };
+    w.frame.onload = () => { inside(w)?.addEventListener('pointerdown', () => { if (front !== w || opened()) focus(w); }, true); keyboard(w); };
   }
   w.box.append(grip); w.box.addEventListener('pointerdown', () => { if (front !== w) focus(w); });
   bar.ondblclick = e => { if (!e.target.closest('button')) toggle(w); }; drag(bar, w, false); drag(grip, w, true);
-  wins.set(app, w); desk.append(w.box); place(w); focus(w); if (w.minned) minimize(w);
+  wins.set(app, w); desk.append(w.box); place(w); focus(w); hop(app); if (w.minned) { w.min = w.box.hidden = true; next(); } else if (!at) anim(w, [{ opacity: 0, transform: 'translateY(36px) scale(.88)' }, REST], 360, OUT);
 }
 // Moving and resizing. Dropped on the top edge it fills the screen, on a side it fills that half.
 function drag(handle, w, size) {
-  let g = null; const hint = v => { let h = desk.querySelector('.osnap'); if (!v) return h?.remove(); h ||= desk.appendChild(el('div', { className: 'osnap' })); h.className = `osnap ${v}`; };
-  handle.onpointerdown = e => { if (e.button || e.target.closest('button') || small()) return; g = { x: e.clientX, y: e.clientY, wx: w.x, wy: w.y, ww: w.w, wh: w.h, moved: false, snap: '' }; handle.setPointerCapture(e.pointerId); };
+  let g = null; const hint = v => {
+    let h = desk.querySelector('.osnap'); if (!v && !h) return; if (!h) { h = desk.appendChild(el('div', { className: 'osnap' })); const b = w.box, k = h.style; k.inset = `${w.y + g.ty}px ${innerWidth - b.offsetWidth - w.x - g.tx}px ${innerHeight - BAR - b.offsetHeight - w.y - g.ty}px ${w.x + g.tx}px`; h.offsetWidth; k.inset = ''; }
+    h.className = `osnap ${v || 'gone'}`; if (!v) { h.classList.remove('osnap'); h.classList.add('osnapout'); setTimeout(() => h.remove(), 200); }
+  };
+  // The window trails the pointer by a few hundredths of a second, which evens out jumpy mice and touchscreens.
+  const step = now => {
+    if (!g) return; const k = still() ? 1 : 1 - Math.exp(-Math.min(50, now - g.at) / 38); g.at = now; g.cx += (g.tx - g.cx) * k; g.cy += (g.ty - g.cy) * k;
+    if (size) { w.w = g.ww + g.cx; w.h = g.wh + g.cy; place(w); } else w.box.style.transform = `translate(${g.cx}px,${g.cy}px)`;
+    g.raf = requestAnimationFrame(step);
+  };
+  handle.onpointerdown = e => { if (e.button || e.target.closest('button') || small()) return; g = { x: e.clientX, y: e.clientY, wx: w.x, wy: w.y, ww: w.w, wh: w.h, cx: 0, cy: 0, tx: 0, ty: 0, moved: false, snap: '' }; handle.setPointerCapture(e.pointerId); };
   handle.onpointermove = e => {
-    if (!g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; if (!g.moved && Math.hypot(dx, dy) < 5) return;
-    if (!g.moved) { g.moved = true; root.classList.add('odrag'); if (w.max && !size) { w.max = false; g.wx = e.clientX - w.w * (e.clientX / innerWidth); g.wy = 0; } } // the frames would swallow the pointer
-    if (size) { if (w.max) return; w.w = g.ww + dx; w.h = g.wh + dy; } else { w.x = g.wx + dx; w.y = g.wy + dy; g.snap = e.clientY < 6 ? 'full' : e.clientX < 6 ? 'left' : e.clientX > innerWidth - 7 ? 'right' : ''; hint(g.snap); }
-    place(w);
+    if (!g || size && w.max) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; if (!g.moved && Math.hypot(dx, dy) < 5) return;
+    if (!g.moved) { // the frames would swallow the pointer, so they're switched off until it's let go
+      g.moved = true; root.classList.add('odrag'); w.anim?.cancel(); w.anim = null; if (!size) w.box.classList.add('lift');
+      if (w.max && !size) { w.max = false; w.x = g.wx = g.x - w.w * (g.x / innerWidth); w.y = g.wy = 0; place(w); if (!still()) w.box.animate({ scale: [1.12, 1], opacity: [.7, 1] }, { duration: 220, easing: OUT }); }
+      g.at = performance.now(); g.raf = requestAnimationFrame(step);
+    }
+    g.tx = dx; g.ty = size ? dy : Math.max(-g.wy, dy); if (!size) { g.snap = e.clientY < 6 ? 'full' : e.clientX < 6 ? 'left' : e.clientX > innerWidth - 7 ? 'right' : ''; hint(g.snap); }
   };
   handle.onpointerup = handle.onpointercancel = () => {
-    if (!g) return; root.classList.remove('odrag'); hint(''); if (g.snap === 'full') { w.max = true; w.x = g.wx; w.y = Math.max(20, g.wy); } else if (g.snap) { w.w = innerWidth / 2; w.h = innerHeight - BAR; w.y = 0; w.x = g.snap === 'left' ? 0 : innerWidth / 2; } g = null; place(w);
+    if (!g) return; const d = g; g = null; cancelAnimationFrame(d.raf); root.classList.remove('odrag'); hint(''); w.box.classList.remove('lift'); if (!d.moved) return;
+    glide(w, () => {
+      if (size) { w.w = d.ww + d.tx; w.h = d.wh + d.ty; } else { w.x = d.wx + d.tx; w.y = d.wy + d.ty; }
+      if (d.snap === 'full') { w.max = true; w.x = d.wx; w.y = Math.max(20, d.wy); } else if (d.snap) { w.w = innerWidth / 2; w.h = innerHeight - BAR; w.y = 0; w.x = d.snap === 'left' ? 0 : innerWidth / 2; } place(w);
+    }, d.snap ? 320 : 180);
   };
 }
 
@@ -97,7 +132,12 @@ function browser(w) {
 }
 
 // ---- start menu, taskbar, desktop ----
-const menu = v => { if (start.hidden === !v) return; start.hidden = !v; $('ostart').setAttribute('aria-expanded', v); if (v) { const q = start.querySelector('input'); q.value = ''; fill(''); q.focus(); } };
+let shut = 0;
+const menu = v => {
+  if (v ? opened() : start.hidden || shut) return; clearTimeout(shut); shut = 0; $('ostart').setAttribute('aria-expanded', v); start.classList.toggle('shut', !v);
+  if (v) { start.hidden = false; const q = start.querySelector('input'); q.value = ''; fill(''); q.focus(); } else if (still()) start.hidden = true; else shut = setTimeout(() => { shut = 0; start.hidden = true; }, 190);
+};
+const opened = () => !start.hidden && !shut;
 const run = (k, o) => { menu(false); openApp(k, o); };
 function fill(q) {
   q = q.trim().toLowerCase(); const list = start.querySelector('.olist'), games = gameNames(), row = (k, t, note, o) => btn('orow', t, () => run(k, o), icon(k), el('span', {}, t, el('small', { textContent: note })));
@@ -111,18 +151,18 @@ function tasks() {
 }
 const tick = () => { const d = new Date(); time.replaceChildren(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), el('br'), d.toLocaleDateString()); };
 const keys = e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' || e.key === '/' && !e.target.closest?.('input,textarea,select,dialog')) { if (document.querySelector('dialog[open]')) return; e.preventDefault(); e.stopImmediatePropagation(); menu(start.hidden); }
-  else if (e.key === 'Escape' && !start.hidden) { menu(false); $('ostart').focus(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' || e.key === '/' && !e.target.closest?.('input,textarea,select,dialog')) { if (document.querySelector('dialog[open]')) return; e.preventDefault(); e.stopImmediatePropagation(); menu(!opened()); }
+  else if (e.key === 'Escape' && opened()) { menu(false); $('ostart').focus(); }
 };
 const fit = () => { for (const w of wins.values()) place(w); };
 // Clicking in a frame doesn't reach this page, so it's noticed by where the keyboard went.
 const watch = () => { const f = document.activeElement; if (f === active) return; active = f; if (f?.tagName === 'IFRAME') for (const w of wins.values()) if (w.frame === f && !w.min) focus(w); };
-const keyboard = w => { if (w === front && start.hidden) { w.frame.focus(); active = document.activeElement; } }; // so a game can be played right away
+const keyboard = w => { if (w === front && !opened()) { w.frame.focus(); active = document.activeElement; } }; // so a game can be played right away
 
 export function startOS({ exit, windows } = {}) {
   if (root) return; onexit = exit; top = 1;
   desk = el('div', { className: 'odesk' }); time = el('span'); start = el('div', { id: 'omenu', hidden: true }); dock = el('div', { className: 'odock' });
-  const four = el('i', { className: 'ofour' }, el('b'), el('b'), el('b'), el('b')), go = btn('otask', 'Start', () => menu(start.hidden), four); go.id = 'ostart'; go.setAttribute('aria-expanded', 'false');
+  const four = el('i', { className: 'ofour' }, el('b'), el('b'), el('b'), el('b')), go = btn('otask', 'Start', () => menu(!opened()), four); go.id = 'ostart'; go.setAttribute('aria-expanded', 'false');
   dock.append(go, ...Object.keys(APPS).map(k => { const b = btn('otask', APPS[k][0], () => { const w = wins.get(k); if (w && w === front) minimize(w); else openApp(k); }, icon(k)); b.dataset.app = k; return b; }));
   start.append(el('input', { type: 'search', placeholder: 'Search for apps and games', autocomplete: 'off', oninput: e => fill(e.target.value), onkeydown: e => { if (e.key === 'Enter') start.querySelector('.orow')?.click(); } }), el('div', { className: 'olist' }), el('div', { className: 'ofoot' }, el('span', { textContent: store.get('account', null)?.user || 'Guest' }), btn('btn', 'Leave Test OS', stopOS, '⏻ Leave Test OS')));
   start.querySelector('input').setAttribute('aria-label', 'Search for apps and games');
@@ -131,11 +171,12 @@ export function startOS({ exit, windows } = {}) {
   desk.addEventListener('pointerdown', e => { if (e.target === desk || e.target.className === 'oicons') focus(null); });
   document.body.append(root); document.body.classList.add('os'); if (document.activeElement !== document.body) document.activeElement?.blur();
   if (!windows) { const b = el('div', { className: 'oboot' }, four.cloneNode(true), el('div', { className: 'ospin' }), el('p', { textContent: 'Test OS' })); root.append(b); setTimeout(() => b.classList.add('gone'), 1300); setTimeout(() => b.remove(), 1800); }
+  if (!windows && !still()) desk.animate([{ transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 900, delay: 1250, easing: OUT, fill: 'backwards' });
   tick(); ticking = [setInterval(tick, 1000), setInterval(watch, 250)]; addEventListener('keydown', keys, true); addEventListener('resize', fit); tasks(); window.sicOpen = openApp;
   for (const at of windows || []) openApp(at.app, { at });
 }
 export function stopOS() {
-  if (!root) return; for (const w of wins.values()) w.stop?.(); wins.clear(); front = null; ticking.forEach(clearInterval); removeEventListener('keydown', keys, true); removeEventListener('resize', fit); root.remove(); root = null; document.body.classList.remove('os'); delete window.sicOpen; onexit?.();
+  if (!root) return; for (const w of wins.values()) w.stop?.(); wins.clear(); front = null; clearTimeout(shut); shut = 0; ticking.forEach(clearInterval); removeEventListener('keydown', keys, true); removeEventListener('resize', fit); const old = root; root = null; old.inert = true; old.id = 'osout'; old.classList.add('osbye'); for (const f of old.querySelectorAll('iframe')) f.remove(); setTimeout(() => old.remove(), still() ? 0 : 300); document.body.classList.remove('os'); delete window.sicOpen; onexit?.();
 }
 // The owner refreshed everyone: the same windows open again, each where it was.
 addEventListener('sic-keep', e => {
