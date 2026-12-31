@@ -1,17 +1,18 @@
 // The panel for the owner and moderators: everyone in the chat, what can be done to them, and the history of it.
 // The server checks who may do what (supabase/owner.sql), so opening this without being one of them does nothing.
 import { el, store } from './util.js';
-import { rpc } from './chat-server.js';
+import config, { rpc } from './chat-server.js';
 import { mine, look } from './gate.js';
 import { ROLES, newcomer } from './people.js';
+import { emojis } from './notice.js';
 
 export const tag = (role, own) => [...(role ? [el('span', { className: `tag ${role}`, textContent: role === 'owner' ? 'OWNER' : 'MOD' })] : []), ...(own ? [el('span', { className: 'tag own', textContent: own })] : [])];
 const TIMES = { 5: '5 minutes', 15: '15 minutes', 60: '1 hour', 360: '6 hours', 1440: '1 day', 10080: '1 week', 43200: '30 days' };
-const DID = { ban: 'banned', unban: 'unbanned', kick: 'kicked from the website', back: 'brought back', mute: 'muted', unmute: 'unmuted', mod: 'made a moderator', unmod: 'no longer a moderator', clear: 'messages deleted', pause: 'Chat paused', open: 'Chat opened', warn: 'warned', tag: 'got a new tag', rename: 'got a new name', notice: 'Announcement changed', pin: 'Pinned message changed', slow: 'Slow mode changed', word: 'Word blocked', unword: 'Word unblocked', wipe: 'Global chat cleared' };
+const DID = { ban: 'banned', unban: 'unbanned', kick: 'kicked from the website', back: 'brought back', mute: 'muted', unmute: 'unmuted', mod: 'made a moderator', unmod: 'no longer a moderator', clear: 'messages deleted', pause: 'Chat paused', open: 'Chat opened', warn: 'warned', tag: 'got a new tag', rename: 'got a new name', notice: 'Announcement changed', pin: 'Pinned message changed', slow: 'Slow mode changed', word: 'Word blocked', unword: 'Word unblocked', wipe: 'Global chat cleared', shout: 'Shouted', tp: 'Everyone teleported', untp: '2D world closed', mode: '2D world changed', song: 'Song played' };
 const call = (fn, args) => rpc(`chat_${fn}`, { p_secret: store.get('chatkey', ''), ...args });
 const when = at => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const btn = (text, onclick, main) => el('button', { type: 'button', className: 'btn' + (main ? ' main' : ''), textContent: text, onclick });
-export const why = e => ({ denied: 'You can\'t do that to them.', already: 'That\'s already done.', tag: 'Tags are up to 12 letters and numbers, and can\'t look like OWNER or MOD.', name: 'That name was taken. Try again.', word: 'Use 2 to 20 letters and numbers.' })[e.code] || 'That didn\'t work. Check your internet and try again.';
+export const why = e => ({ denied: 'You can\'t do that to them.', already: 'That\'s already done.', tag: 'Tags are up to 12 letters and numbers, and can\'t look like OWNER or MOD.', name: 'That name was taken. Try again.', word: 'Use 2 to 20 letters and numbers.', full: 'There\'s room for 20 songs. Delete one first.' })[e.code] || 'That didn\'t work. Check your internet and try again.';
 
 const box = el('dialog', { id: 'powers' }), title = el('h2', { id: 'powerstitle' }), body = el('div'), said = el('p', { className: 'muted' }), tabs = el('div', { className: 'bar' });
 said.setAttribute('role', 'status'); box.setAttribute('aria-labelledby', 'powerstitle'); box.append(el('div', { className: 'top' }, title, btn('Close', () => box.close())), tabs, said, body); document.body.append(box);
@@ -73,12 +74,48 @@ function everyone() {
       el('label', { className: 'setting' }, el('span', { textContent: 'Slow mode: time between messages' }), slow),
       line('Block a word in the chat', { maxLength: 20, required: true }, 'Block', t => set('word', t, null, 'Blocked.')),
       ...(s.words.length ? [el('div', { className: 'acts' }, ...s.words.map(w => { const b = btn(`${w} ✕`, () => set('unword', w, null, `"${w}" is allowed again.`)); b.setAttribute('aria-label', `Unblock ${w}`); return b; }))] : []),
-      el('div', { className: 'setting' }, el('span', { textContent: 'Effects for everyone in the global chat' }), el('div', { className: 'acts' }, ...[['confetti', '🎉 Confetti'], ['hearts', '❤️ Hearts'], ['stars', '⭐ Stars'], ['pizza', '🍕 Pizza']].map(([k, t]) => btn(t, () => set('fx', k, null, 'Sent.'))))),
+      line('Rain any emoji on the global chat (up to 6)', { maxLength: 40, required: true, placeholder: '🦖🌮' }, 'Make it rain', t => { const e = emojis(t).join(''); if (e) set('fx', e, null, `Raining ${e}`); else say('Put in at least one emoji.'); }),
+      el('div', { className: 'setting' }, el('span', { textContent: 'Effects on the global chat' }), el('div', { className: 'acts' }, ...[['🎉🎊✨', '🎉 Confetti'], ['❤️💖💛', '❤️ Hearts'], ['shake', 'Shake'], ['flip', 'Upside down'], ['rainbow', 'Rainbow']].map(([k, t]) => btn(t, () => set('fx', k, null, 'Sent.'))))),
+      line('Shout: giant text on the global chat', { maxLength: 80, required: true }, 'Shout', t => set('shout', t, null, 'Shouted.')),
       el('div', { className: 'acts' }, btn('Clear the global chat', async () => { if (await ask('Clear the global chat?', 'Every message in Global is deleted for everyone.', 'Clear it')) set('wipe', null, null, 'Cleared.'); })));
   };
   set('get', null, null, '');
 }
+// The 2D world. See world.js.
+function world() {
+  const wrap = el('div', { className: 'every' }); body.replaceChildren(wrap);
+  const set = async (p_do, p_arg, p_min, ok) => { try { const s = await call('set', { p_do, p_arg: p_arg ?? null, p_min: p_min ?? null }); if (['tp', 'untp', 'mode', 'get'].includes(p_do)) { await look(); if (wrap.isConnected) draw(s); } if (ok) say(ok); } catch (e) { say(why(e)); } };
+  const draw = s => {
+    const time = el('select', {}, ...Object.entries({ 5: '5 minutes', 10: '10 minutes', 20: '20 minutes', 30: '30 minutes', 60: '1 hour' }).map(([v, l]) => new Option(l, v))); time.value = 10; time.setAttribute('aria-label', 'How long');
+    wrap.replaceChildren(el('p', { textContent: 'Takes everyone who has the site open to a 2D world where they can run around and chat. People in the chat go right away, the rest within 30 seconds. They can leave, and teleporting again brings them back.' }),
+      el('div', { className: 'acts' }, time, btn(s.world ? 'Teleport everyone again' : 'Teleport everyone', () => set('tp', null, +time.value, 'Teleporting everyone.'), true), ...(s.world ? [btn('Close the world', () => set('untp', null, null, 'The world is closed.'))] : [])),
+      ...(s.world ? [el('div', { className: 'setting' }, el('span', { textContent: 'What the world is like' }), el('div', { className: 'acts' }, ...Object.entries({ normal: 'Normal', moon: 'Moon gravity', speed: 'Super speed', tiny: 'Tiny', giant: 'Giant', freeze: 'Freeze everyone' }).map(([k, t]) => { const b = btn(t, () => set('mode', k, null, `${t}.`)); b.setAttribute('aria-pressed', s.world.mode === k); return b; }))),
+        el('div', { className: 'setting' }, el('span', { textContent: 'Do something to everyone in it' }), el('div', { className: 'acts' }, btn('Launch everyone', () => set('launch', null, null, 'Up they go.')), btn('Bring everyone to me', () => { const e = new CustomEvent('sic-world', { detail: {} }); dispatchEvent(e); if (e.detail.at) set('bring', e.detail.at, null, 'They\'re with you.'); else say('Go into the world first.'); })))] : []),
+      el('p', { className: 'muted', textContent: 'The free server is best with up to about 10 players at once. With more, everyone still sees each other, but a few seconds late.' }));
+  };
+  set('get');
+}
+// Songs. The files are kept in the project's storage, and the server hands out one upload at a time.
+function music() {
+  const wrap = el('div', { className: 'every' }), list = el('ul'), file = el('input', { type: 'file', accept: '.mp3,audio/mpeg', multiple: true, hidden: true }), loop = el('input', { type: 'checkbox' }), drop = el('button', { type: 'button', className: 'drop', textContent: 'Drop MP3s here, or tap to choose', onclick: () => file.click() });
+  const song = args => call('song', args), store3 = (path, o) => fetch(`${config.url}/storage/v1/object/songs/${path}`, { ...o, headers: { apikey: config.key, ...o.headers } });
+  const show = s => list.replaceChildren(...(s.songs.length ? s.songs.map(g => el('li', { className: g.gone ? 'off' : '' }, el('b', { textContent: g.name }), ...(s.playing === g.id ? [el('small', { className: 'muted', textContent: 'Picked for everyone' })] : []), el('div', { className: 'acts' }, ...(g.gone ? [] : [btn('Play for everyone', () => go(() => song({ p_do: 'play', p_id: g.id, p_loop: loop.checked }), `Playing ${g.name}.`), true)]), btn('Delete', () => remove(g))))) : [el('li', { className: 'muted', textContent: 'No songs yet.' })]));
+  const go = async (f, ok) => { try { show(await f()); look(); if (ok) say(ok); } catch (e) { say(why(e)); } };
+  const remove = async g => { if (!await ask(`Delete ${g.name}?`, 'It stops playing and the file is gone.', 'Delete')) return; go(async () => { await song({ p_do: 'drop', p_id: g.id }); await store3(g.path, { method: 'DELETE' }); return song({ p_do: 'dropped', p_id: g.id }); }, 'Deleted.'); };
+  const add = async files => {
+    let bad = '', n = 0; for (const f of files) {
+      if (!/\.mp3$/i.test(f.name) || f.size > 10485760) { bad = `${f.name} isn't an MP3 under 10 MB.`; continue; }
+      const head = new Uint8Array(await f.slice(0, 3).arrayBuffer()); if (!(head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) && !(head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) { bad = `${f.name} isn't really an MP3.`; continue; }
+      say(`Uploading ${f.name}…`);
+      try { const g = await song({ p_do: 'add', p_name: f.name.replace(/\.mp3$/i, '').replace(/[_]+/g, ' ') }), res = await store3(g.path, { method: 'POST', body: f, headers: { 'Content-Type': 'audio/mpeg', 'cache-control': 'max-age=604800' } }); if (!res.ok) throw new Error(`Upload answered ${res.status}`); show(await song({ p_do: 'ready', p_id: g.id })); n++; } catch (e) { bad = why(e); if (e.code === 'full') break; }
+    }
+    say(bad || (n > 1 ? `${n} songs added.` : 'Song added.'));
+  };
+  file.onchange = () => { const f = [...file.files]; file.value = ''; if (f.length) add(f); };
+  for (const t of ['dragover', 'drop', 'dragleave']) wrap.addEventListener(t, e => { e.preventDefault(); drop.classList.toggle('over', t === 'dragover'); if (t === 'drop' && e.dataTransfer.files.length) add([...e.dataTransfer.files]); });
+  wrap.append(drop, file, el('div', { className: 'acts' }, el('label', { className: 'switch' }, loop, el('span', { textContent: 'Repeat the song' })), btn('Stop the music', () => go(() => song({ p_do: 'stop' }), 'Stopped.'))), list, el('p', { className: 'muted', textContent: 'Everyone with the site open hears it, and can mute it for themselves. Up to 20 songs, 10 MB each. Only use music you\'re allowed to share.' })); body.replaceChildren(wrap); go(() => song({ p_do: 'list' }));
+}
 export function openPowers(to = 'people') {
-  title.textContent = mine?.role === 'owner' ? 'Owner powers' : 'Moderator powers'; const go = { people, everyone, history }, show = k => { say(''); [...tabs.children].forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); go[k](); };
-  tabs.replaceChildren(...[['people', 'People'], ...(mine?.role === 'owner' ? [['everyone', 'Everyone']] : []), ['history', 'History']].map(([k, t]) => { const b = btn(t, () => show(k)); b.dataset.k = k; return b; })); if (!box.open) box.showModal(); show(to);
+  title.textContent = mine?.role === 'owner' ? 'Owner powers' : 'Moderator powers'; const go = { people, everyone, world, music, history }, show = k => { say(''); [...tabs.children].forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); go[k](); };
+  tabs.replaceChildren(...[['people', 'People'], ...(mine?.role === 'owner' ? [['everyone', 'Everyone'], ['world', '2D world'], ['music', 'Music']] : []), ['history', 'History']].map(([k, t]) => { const b = btn(t, () => show(k)); b.dataset.k = k; return b; })); if (!box.open) box.showModal(); show(to);
 }

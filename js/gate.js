@@ -3,7 +3,7 @@
 import { $, el, store } from './util.js';
 import config, { rpc } from './chat-server.js';
 
-export let mine = null; // the last answer: { known, kicked, banned, why, role, until, by, now, name, tag, warn, slow, pin, notice }
+export let mine = null; // the last answer: { known, kicked, banned, why, role, until, by, now, name, tag, warn, slow, pin, notice, world, song }
 export async function look() {
   const p_secret = store.get('chatkey', ''); if (!config) return;
   try { const r = await rpc('chat_look', { p_secret }); if (p_secret === store.get('chatkey', '')) settle(r); } catch {} // offline: stay as we were

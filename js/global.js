@@ -8,6 +8,8 @@ import config, { rpc } from './chat-server.js';
 import { look, mine as self } from './gate.js';
 import { openPowers, power, tag, why as failed } from './powers.js';
 import { effect } from './notice.js';
+import { openWorld } from './world.js';
+import './music.js';
 
 const DAY = 86400000, HIDE_AT = 3; // reports from this many people hide a message
 // No waiting between messages, but 6 within 5 seconds is a timeout: 1 minute, then 5, 10, 15... The server counts.
@@ -49,7 +51,7 @@ export function initPeople(bots) {
   // The owner or a moderator changed something about you: banned, unbanned, muted, made moderator...
   addEventListener('sic-look', () => {
     if (!me || !self?.known) return; const was = banned; clock = self.now - Date.now(); ({ banned, by } = self); reason = self.why; if (self.until) { until = self.until; slowed = false; } else if (!slowed) until = 0;
-    if (self.name !== name || self.tag !== label) { ({ name, tag: label } = self); badge(); } pin();
+    if (self.name !== name || self.tag !== label) { ({ name, tag: label } = self); badge(); world?.rename(); } pin();
     if (self.role !== role) { role = self.role; admin = !!role; badge(); shown.forEach((_, k) => judge(k)); }
     if (banned && !was) out(); else if (was && !banned && on && tab === 'people') enter(room); else if (tab === 'people') ready();
   });
@@ -70,7 +72,7 @@ export function initPeople(bots) {
     const c = chan = rt.channel(`room:${to}`, { config: { private: true, presence: { key: me } } }), hear = (event, f) => c.on('broadcast', { event }, ({ payload }) => { if (c === chan) f(payload); });
     hear('msg', add); hear('del', ({ id }) => gone(id)); hear('flag', ({ id, f }) => { const s = shown.get(id); if (s) { s.m.f = f; judge(id); } if (admin) owner('reports'); });
     hear('closed', p => { closed = p.closed; ready(); }); hear('you', ({ u }) => { if (u === me) look(); });
-    hear('site', () => setTimeout(look, Math.random() * 1500)); hear('fx', ({ k }) => effect(k)); hear('wipe', () => { log.replaceChildren(); shown.clear(); note('The owner cleared the chat.'); }); // a little spread out, so everyone doesn't ask at once
+    hear('site', () => setTimeout(look, Math.random() * 1500)); hear('fx', ({ k, t }) => effect(k, t)); hear('world', e => world?.act(e)); hear('wipe', () => { log.replaceChildren(); shown.clear(); note('The owner cleared the chat.'); }); // a little spread out, so everyone doesn't ask at once
     c.on('presence', { event: 'sync' }, () => { if (c === chan) $('ponline').textContent = `${Object.keys(c.presenceState()).length} online`; });
     c.subscribe(async status => {
       if (c !== chan) return;
@@ -81,9 +83,32 @@ export function initPeople(bots) {
       catch (e) { if (e.code === 'denied') { look(); out(); } else say('Couldn\'t load the older messages.'); }
     });
   }
-  function out() { banned = true; leave(); log.replaceChildren(); shown.clear(); $('ponline').textContent = 'Not connected'; ready(); }
+  function out() { banned = true; world?.close(); leave(); log.replaceChildren(); shown.clear(); $('ponline').textContent = 'Not connected'; ready(); }
   const gone = id => { shown.get(id)?.row.remove(); shown.delete(id); };
   const note = t => { log.append(el('p', { className: 'sys', textContent: t })); log.scrollTop = log.scrollHeight; };
+
+  // ---- the 2D world ----
+  // The owner sent everyone there: the site switches to the global chat and the world opens over it. Leaving lasts until the next teleport.
+  let world = null, away = 0, asking = false;
+  async function teleport(asked) {
+    const w = self?.world; $('pworld').hidden = !w || banned; if (!w) return world?.close(); if (world) return world.update(w); if (banned || self.banned || away === w.id || asking) return;
+    asking = true;
+    try {
+      while ($('loader') || document.querySelector('dialog[open]:not(#powers)')) await new Promise(r => setTimeout(r, 500)); // not in the middle of something else
+      if (!store.get('peopleok', false) && !await invite()) { away = w.id; return; }
+      store.set('peopleok', true); $('powers')?.close(); if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+      if (!on) $('t-chat').click(); side('people'); await join(); if (room !== 'global') enter('global');
+      if (!rt || banned || !self?.world) return;
+      world = openWorld({ rt, me, color, now, who: async p_ids => (await call('who', { p_ids })).list, powers: admin ? () => openPowers() : null, onleave: byMe => { world = null; if (byMe) away = self?.world?.id || 0; $('pworld').hidden = !self?.world || banned; } });
+      world.update(self.world);
+    } finally { asking = false; }
+  }
+  const invite = () => new Promise(done => {
+    const d = el('dialog', { className: 'sure' }), yes = el('button', { type: 'button', className: 'btn main', textContent: 'Let\'s go', onclick: () => { ok = true; d.close(); } }); let ok = false;
+    d.append(el('h2', { textContent: 'You\'re being teleported!' }), el('p', { textContent: 'The owner is taking everyone to a 2D world. The others in there are real people. Be kind, and don\'t share your real name, school, address, phone number, photos or accounts.' }), el('div', { className: 'bar' }, el('button', { type: 'button', className: 'btn', textContent: 'Stay here', onclick: () => d.close() }), yes));
+    d.onclose = () => { d.remove(); done(ok); }; document.body.append(d); d.showModal(); yes.focus();
+  });
+  addEventListener('sic-look', () => teleport()); addEventListener('sic-world', e => { if (world) e.detail.at = world.at(); });
 
   // ---- messages ----
   function add(m) {
@@ -99,6 +124,7 @@ export function initPeople(bots) {
     shown.set(id, { m, row }); if (after) { const s = [...shown].sort((a, b) => a[0] - b[0]); shown.clear(); s.forEach(([k, v]) => shown.set(k, v)); }
     judge(id); while (shown.size > 200) gone(shown.keys().next().value);
     if (end) log.scrollTop = log.scrollHeight;
+    if (world && !row.hidden && m.at > now() - 10000) world.say(m.u, m.t);
   }
   // Links can be clicked, after a look at where they really go.
   function linked(t) {
@@ -144,6 +170,7 @@ export function initPeople(bots) {
   // ---- for the owner ----
   async function owner(p_do, p_arg = null) { reports = (await call('admin', { p_do, p_arg })).reports; $('preports').textContent = `Reports (${reports.length})`; }
   $('ppowers').onclick = () => openPowers();
+  $('pworld').onclick = () => { away = 0; teleport(true); };
   $('preports').onclick = () => {
     if (!reports.length) return note('No reports.');
     for (const r of reports) {
@@ -178,6 +205,6 @@ export function initPeople(bots) {
   side(tab);
   return {
     show() { on = true; side(tab); },
-    hide() { on = false; tab === 'people' ? leave() : bots.hide(); }, // no connection is used while you're elsewhere
+    hide() { on = false; world?.close(true); tab === 'people' ? leave() : bots.hide(); }, // no connection is used while you're elsewhere
   };
 }

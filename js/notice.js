@@ -17,9 +17,16 @@ function show() {
 }
 addEventListener('sic-look', show); show();
 
-const FX = { confetti: ['🎉', '🎊', '✨'], hearts: ['❤️', '💖', '💛'], stars: ['⭐', '🌟', '💫'], pizza: ['🍕'] };
-export function effect(k) {
-  const set = FX[k]; if (!set || calm.matches || !prefs.motion || document.querySelector('.fx')) return;
+// Rain of any emoji, or one of the named effects. Only the owner's come through the server.
+const SHAKE = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ transform: `translate(${i % 2 ? 9 : -9}px, ${i % 3 * 5 - 5}px) rotate(${i % 2 ? .6 : -.6}deg)` }));
+export const emojis = t => [...new Intl.Segmenter().segment(t)].map(s => s.segment).filter(s => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s)).slice(0, 6);
+export function effect(k, t) {
+  if (k === 'shout') { if (typeof t !== 'string' || document.querySelector('.shout')) return; const e = el('div', { className: 'shout', textContent: t }); e.setAttribute('role', 'alert'); document.body.append(e); return setTimeout(() => e.remove(), 4500); }
+  if (calm.matches || !prefs.motion) return; const page = document.getElementById('world') || document.querySelector('main');
+  if (k === 'shake') return page.animate([...SHAKE, { transform: 'none' }], { duration: 900 });
+  if (k === 'flip') return page.animate([{ transform: 'none' }, { transform: 'rotate(180deg)', offset: .08 }, { transform: 'rotate(180deg)', offset: .92 }, { transform: 'rotate(360deg)' }], { duration: 6000, easing: 'ease-in-out' });
+  if (k === 'rainbow') return page.animate([{ filter: 'hue-rotate(0deg)' }, { filter: 'hue-rotate(360deg)' }], { duration: 4000, iterations: 2 });
+  const set = typeof k === 'string' ? emojis(k) : []; if (!set.length || document.querySelectorAll('.fx').length > 2) return;
   const all = el('div', { className: 'fx' }); all.setAttribute('aria-hidden', 'true'); document.body.append(all);
   for (let i = 0; i < 45; i++) { const e = el('span', { textContent: set[i % set.length] }); e.style.cssText = `left:${Math.random() * 100}%;font-size:${18 + Math.random() * 26}px`; all.append(e); e.animate([{ transform: 'translateY(-60px)' }, { transform: `translate(${Math.random() * 160 - 80}px, 110vh) rotate(${Math.random() * 720 - 360}deg)` }], { duration: 2500 + Math.random() * 2500, delay: Math.random() * 1200, fill: 'both', easing: 'ease-in' }); }
   setTimeout(() => all.remove(), 6500);

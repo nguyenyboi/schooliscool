@@ -6,7 +6,7 @@ import config, { rpc } from './chat-server.js';
 import { mine } from './gate.js';
 import { openPowers, tag } from './powers.js';
 
-const MINE = ['sic_account', 'sic_chatkey', 'sic_peopleok', 'sic_chatside', 'sic_out', 'sic_noticeseen']; // about this device, so not part of the save
+const MINE = ['sic_account', 'sic_chatkey', 'sic_peopleok', 'sic_chatside', 'sic_out', 'sic_noticeseen', 'sic_musicoff', 'sic_volume']; // about this device, so not part of the save
 const WHY = {
   user: 'Usernames are 3 to 16 letters, numbers or _.', pass: 'Pick a longer or less common password. It needs at least 8 characters.', taken: 'That username is taken.', wrong: 'Wrong username or password.',
   locked: 'Too many wrong tries. Wait 5 minutes.', busy: 'Too many tries from here. Wait a while.', kicked: 'That account was kicked from this website.', denied: 'You\'ve been signed out. Sign in again.', data: 'Your save is too big for an account.',
