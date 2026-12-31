@@ -2,7 +2,7 @@
 
 A static site: 152 games, 10 tools, a proxy launcher, an offline AI, a bot chatroom and settings. No build step.
 
-Live at https://thathackerroblox.github.io/schooliscool/ once GitHub Pages is on.
+Live at https://nguyenyboi.github.io/schooliscool/ once GitHub Pages is on.
 
 ## Run locally
 
