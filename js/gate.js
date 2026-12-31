@@ -2,6 +2,7 @@
 // Only people who have joined the chat or have an account can be recognized. The rules are in supabase/owner.sql.
 import { $, el, store } from './util.js';
 import config, { rpc } from './chat-server.js';
+import { human } from './human.js';
 
 // What was open before the owner refreshed everyone: { game, proxy, room, away, draft, y }. The tab is in the address already.
 const app = window.sicApp, KEEP = app ? `sic_back_${app}` : 'sic_back'; // each window in Test OS has its own
@@ -28,7 +29,7 @@ function settle(r) {
 const out = store.get('out', null);
 if (out) {
   document.body.replaceChildren(el('main', { id: 'kicked' }, el('h1', { textContent: 'You were kicked from this website' }), ...(out.why ? [el('p', { textContent: `Reason: ${out.why}` })] : []), el('p', { className: 'muted', textContent: 'Only the owner can bring you back. If that happens, this page opens again by itself.' })));
-} else import('./main.js');
+} else human().then(() => import('./main.js')).then(() => { if (mine) dispatchEvent(new Event('sic-look')); }); // what the server said while the check was open
 if (!app || app === 'chat' || app === 'settings') { // the page around the other windows already asks
   look(); setInterval(() => { if (!document.hidden) look(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });

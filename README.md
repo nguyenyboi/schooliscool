@@ -32,6 +32,7 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/lines.js` | 1,100+ extra lines for the bots, in plain text so more are easy to add |
 | `js/math.js` | Works out math asked in normal words, with steps, without the AI |
 | `js/games2.js`, `js/games3.js` | Newer games: boards, cards and puzzles, then the action ones |
+| `js/human.js` | The "I'm not a robot" check before the site opens, and its puzzles |
 | `js/bubble.js` | What both chat rooms share: pictures, replies, reactions, the emoji picker |
 | `js/chat.js`, `js/brain.js` | The bots and their scenes, and how they understand and answer you |
 | `js/people.js` | Random bot names, personalities, and what they say when they join or leave |
