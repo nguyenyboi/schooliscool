@@ -12,6 +12,7 @@ import { logo } from './logos.js';
 import { initLevel, dailyGames } from './level.js';
 import { initSearch } from './search.js';
 import { back } from './gate.js';
+import { startOS } from './os.js';
 
 // ---- Loading screen ----
 // Goes through these files one at a time. The whole thing takes SECONDS, split unevenly
@@ -56,11 +57,12 @@ function loader() {
 
 // ---- Tabs ----
 const names = ['main', 'games', 'tools', 'proxies', 'ai', 'chat', 'settings'], hooks = {};
-let current = 'main', settle = null;
+let current = 'main', settle = null; const app = window.sicApp;
 const fromHash = () => location.hash.replace(/^#\/?/, '');
 const movePill = () => { const b = $('t-' + current); $('pill').style.width = b.offsetWidth + 'px'; $('pill').style.transform = `translateX(${b.offsetLeft}px)`; };
 function show(name, focus) {
   if (!names.includes(name)) name = 'main';
+  if (app && name !== app) { if (current === app) return parent.sicOpen?.(name); name = app; } // a window in Test OS only has its own tab
   const prev = current, changed = name !== prev;
   current = name; document.body.dataset.tab = name; if (changed) bare(false);
   names.forEach(n => { const b = $('t-' + n); b.setAttribute('aria-selected', n === name); b.tabIndex = n === name ? 0 : -1; });
@@ -95,11 +97,11 @@ addEventListener('popstate', () => show(fromHash() || 'main'));
 addEventListener('resize', movePill); document.fonts?.ready.then(movePill);
 
 prefs.apply(); exactDevice().then(name => { $('device').textContent = name; $('oslogo').innerHTML = logo(name); });
-startBackground($('bg')); 
+if (!app) startBackground($('bg'));
 // On anything that isn't a computer, ask once what it is. Settings can change it later.
 let again = false; try { again = !!sessionStorage.getItem('sic_noload'); sessionStorage.removeItem('sic_noload'); } catch {} // reloaded by signing in or out: no second loading screen
-const begin = () => prefs.loading && !again ? loader() : $('loader').remove();
-if (prefs.handheld && !prefs.screen) {
+const begin = () => prefs.loading && !again && !app ? loader() : $('loader').remove();
+if (prefs.handheld && !prefs.screen && !app) {
   const box = $('which'); $('pick-' + prefs.guess()).classList.add('main'); box.addEventListener('cancel', e => e.preventDefault());
   for (const k of ['phone', 'tablet']) $('pick-' + k).onclick = () => { prefs.save({ screen: k }); box.close(); };
   box.onclose = () => { if (!prefs.screen) return box.showModal(); begin(); dispatchEvent(new Event('resize')); }; box.showModal(); $('pick-' + prefs.guess()).focus();
@@ -119,12 +121,18 @@ hooks.games = initGames();
 initTools($('tools')); initProxies();
 hooks.ai = initAI(); hooks.chat = initPeople(initChat()); hooks.settings = initSettings($('settings'));
 hooks.main = initSeason({ play: () => show('games') });
-const play = name => { show('games'); hooks.games.start(name); };
+const play = name => { if (app && app !== 'games') return parent.sicOpen?.('games', { game: name }); show('games'); hooks.games.start(name); };
 initLevel(play);
 // Today's games, on the Main page.
 const today = () => $('daily').replaceChildren(...dailyGames().map(g => el('button', { className: g.done ? 'done' : '', onclick: () => play(g.name) }, el('img', { src: `img/covers/${gameNames().indexOf(g.name)}.webp`, alt: '', width: 320, height: 320 }), el('span', {}, el('b', { textContent: g.name }), el('small', { textContent: g.note })))));
 const main = hooks.main; hooks.main = { ...main, show: () => { today(); main.show(); } }; document.addEventListener('visibilitychange', () => { if (!document.hidden && current === 'main') today(); });
-initSearch({ show, play, surprise: () => { show('games'); hooks.games.surprise(); } });
-show(fromHash() || prefs.start); if (current === 'main') hooks.main.show();
+if (!app) initSearch({ show, play, surprise: () => { show('games'); hooks.games.surprise(); } });
+show(app || fromHash() || prefs.start); if (current === 'main') hooks.main.show();
+if (app) window.sicPlay = play;
+const wanted = app && new URLSearchParams(location.search).get('game');
 if (back.game && current === 'games') play(back.game); else if (back.proxy && current === 'proxies') $('plaunch').click(); else if (back.y) requestAnimationFrame(() => scrollTo(0, back.y)); // the owner refreshed everyone
+if (wanted && !back.game && gameNames().includes(wanted)) play(wanted);
+// The Test OS button, next to the clock.
+const desktop = windows => { if (current === 'main') hooks.main.hide(); startOS({ windows, exit: () => { if (current === 'main') hooks.main.show(); $('osbtn').focus(); } }); };
+if (!app) { $('osbtn').onclick = () => desktop(); if (Array.isArray(back.os)) desktop(back.os); }
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

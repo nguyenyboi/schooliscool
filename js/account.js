@@ -3,7 +3,7 @@
 import { $, el, store } from './util.js';
 import { ROLES, newcomer } from './people.js';
 import config, { rpc } from './chat-server.js';
-import { mine } from './gate.js';
+import { mine, refresh } from './gate.js';
 import { openPowers, tag } from './powers.js';
 import { pickName } from './names.js';
 
@@ -37,7 +37,7 @@ function blend(mine, theirs) {
 }
 
 export function initAccount(root) {
-  if (!config) return;
+  if (!config || window.sicApp && window.sicApp !== 'settings') return; // one window keeps the save up to date
   const box = el('section', { className: 'tool', id: 'account' }), title = el('h2', { textContent: 'Account' }), body = el('div'), said = el('p', { className: 'muted' }); said.setAttribute('role', 'status');
   box.append(title, body, said); root.prepend(box);
   let account = store.get('account', null), busy = false, stopped = false;
@@ -62,6 +62,10 @@ export function initAccount(root) {
       account.ver = ver; keep(data);
     }
   }
+  addEventListener('storage', e => { // another window or tab saved, or signed in or out
+    if (e.key !== 'sic_account') return; if (!e.newValue !== !e.oldValue) { if (!window.sicApp) refresh(); return; }
+    if (account && e.newValue) try { account = JSON.parse(e.newValue); } catch {}
+  });
   const quiet = last => { if (!busy) push(last).then(() => { if (account && !busy) $('saved') && ($('saved').textContent = 'Saved.'); }, e => { if (e.code === 'denied') { say(why(e)); forget(); } else if (e.code === 'data') say(why(e)); }); };
   setInterval(() => { if (!document.hidden) quiet(); }, 15000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) quiet(true); });

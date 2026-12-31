@@ -15,7 +15,7 @@ function show() {
   const n = mine?.notice; bar.hidden = !n || store.get('noticeseen', 0) === n.id; if (n) { id = n.id; if (words.textContent !== n.t) words.textContent = n.t; }
   if (mine?.warn && !warned) { warned = true; text.textContent = mine.warn; box.showModal(); }
 }
-addEventListener('sic-look', show); show();
+if (!window.sicApp) { addEventListener('sic-look', show); show(); }
 
 // Rain of any emoji, or one of the named effects. Only the owner's come through the server.
 const SHAKE = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ transform: `translate(${i % 2 ? 9 : -9}px, ${i % 3 * 5 - 5}px) rotate(${i % 2 ? .6 : -.6}deg)` }));

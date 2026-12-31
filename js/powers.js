@@ -133,6 +133,6 @@ spot.onpointermove = e => { if (!grab || !moved && Math.hypot(e.clientX - grab.x
 spot.onpointerup = spot.onpointercancel = () => { if (grab && moved) store.set('powerspot', at); grab = null; };
 spot.onclick = () => { if (moved) return moved = false; emit('pause'); openPowers(); };
 spot.onkeydown = e => { const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; moved = false; if (!d) return; e.preventDefault(); e.stopPropagation(); move(spot.offsetLeft + d[0], spot.offsetTop + d[1]); store.set('powerspot', at); };
-const owns = () => { spot.hidden = mine?.role !== 'owner'; place(); };
+const owns = () => { spot.hidden = window.sicApp || mine?.role !== 'owner'; place(); };
 addEventListener('sic-look', owns); addEventListener('resize', place); owns();
 document.addEventListener('fullscreenchange', () => { const f = document.fullscreenElement; (f && f.tagName !== 'IFRAME' ? f : document.body).append(spot); place(); }); // only what's inside the fullscreen part shows

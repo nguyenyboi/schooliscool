@@ -4,11 +4,12 @@ import { $, el, store } from './util.js';
 import config, { rpc } from './chat-server.js';
 
 // What was open before the owner refreshed everyone: { game, proxy, room, away, draft, y }. The tab is in the address already.
-export const back = (() => { try { const b = JSON.parse(sessionStorage.getItem('sic_back')); sessionStorage.removeItem('sic_back'); return b || {}; } catch { return {}; } })();
+const app = window.sicApp, KEEP = app ? `sic_back_${app}` : 'sic_back'; // each window in Test OS has its own
+export const back = (() => { try { const b = JSON.parse(sessionStorage.getItem(KEEP)); sessionStorage.removeItem(KEEP); return b || {}; } catch { return {}; } })();
 let fresh = null;
-function refresh() {
+export function refresh() {
   const keep = { y: scrollY }; dispatchEvent(new CustomEvent('sic-keep', { detail: keep })); // every part adds what it has open
-  try { sessionStorage.setItem('sic_back', JSON.stringify(keep)); sessionStorage.setItem('sic_noload', 1); } catch {}
+  try { sessionStorage.setItem(KEEP, JSON.stringify(keep)); sessionStorage.setItem('sic_noload', 1); } catch {}
   location.reload();
 }
 
@@ -18,15 +19,18 @@ export async function look() {
   try { const r = await rpc('chat_look', { p_secret }); if (p_secret === store.get('chatkey', '')) settle(r); } catch {} // offline: stay as we were
 }
 function settle(r) {
-  const was = !!store.get('out', null); mine = r;
+  const was = !!out; mine = r;
   if (r.kicked) { store.set('out', { why: r.why }); if (!was) return location.reload(); }
   else if (was) { localStorage.removeItem('sic_out'); return location.reload(); }
-  if (r.fresh > (fresh ??= r.fresh)) return refresh();
+  if (!app && r.fresh > (fresh ??= r.fresh)) return refresh();
   dispatchEvent(new Event('sic-look')); // everyone asks, joined or not, because of announcements
 }
 const out = store.get('out', null);
 if (out) {
   document.body.replaceChildren(el('main', { id: 'kicked' }, el('h1', { textContent: 'You were kicked from this website' }), ...(out.why ? [el('p', { textContent: `Reason: ${out.why}` })] : []), el('p', { className: 'muted', textContent: 'Only the owner can bring you back. If that happens, this page opens again by itself.' })));
 } else import('./main.js');
-look(); setInterval(() => { if (!document.hidden) look(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
+if (!app || app === 'chat' || app === 'settings') { // the page around the other windows already asks
+  look(); setInterval(() => { if (!document.hidden) look(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
+}
+if (!app) addEventListener('storage', e => { if (e.key === 'sic_chatkey') look(); });

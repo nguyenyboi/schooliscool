@@ -24,4 +24,4 @@ function load() { label(); if (off || !song) return; const src = `${config.url}/
 audio.volume = vol.value / 100; vol.oninput = () => { audio.volume = vol.value / 100; store.set('volume', +vol.value); };
 mute.onclick = () => { if (blocked) { blocked = false; label(); return play(); } off = !off; store.set('musicoff', off); if (off) audio.pause(); load(); };
 addEventListener('pointerdown', e => { if (blocked && !bar.contains(e.target)) play(); }); addEventListener('keydown', () => { if (blocked) play(); });
-if (config) { addEventListener('sic-look', change); change(); }
+if (config && !window.sicApp) { addEventListener('sic-look', change); change(); }

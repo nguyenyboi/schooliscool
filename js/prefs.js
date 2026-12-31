@@ -1,6 +1,9 @@
 // Your settings. A plain script in <head> so the name, icon and colors are right before anything is drawn.
 (() => {
   const KEY = 'sic_prefs', root = document.documentElement;
+  // A window in Test OS (js/os.js) is this same page showing only one tab. window.sicApp is which.
+  let app = ''; try { const a = new URLSearchParams(location.search).get('app'); if (a && parent !== window && parent.location.origin === location.origin && /^(main|games|tools|proxies|ai|chat|settings)$/.test(a)) app = a; } catch {}
+  window.sicApp = app; if (app) root.dataset.app = app;
   const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', bg: '', motion: true, loading: true, start: 'main', season: '', screen: '', chatter: 'normal', safe: true };
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
   if (saved.doodles === false && !saved.bg) saved.bg = 'none'; // older versions had an on/off switch
@@ -50,4 +53,5 @@
   secret(['save', change => { Object.assign(prefs, change); prefs.apply(); try { localStorage.setItem(KEY, JSON.stringify(prefs)); return true; } catch { return false; } }]);
   secret(['reset', () => prefs.save(DEFAULTS)]);
   prefs.apply();
+  addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; try { Object.assign(prefs, JSON.parse(e.newValue)); prefs.apply(); } catch {} }); // changed in another window or tab
 })();

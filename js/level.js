@@ -10,6 +10,7 @@ const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).p
 
 const BLANK = { xp: 0, streak: 0, last: '', games: [], rounds: 0, bests: 0, chats: 0, asks: 0, quiz: 0, tools: [], dailies: 0, searches: 0, got: [], daily: null };
 const me = { ...BLANK, ...store.get('me', {}) };
+addEventListener('storage', e => { if (e.key === 'sic_me' && e.newValue) { Object.assign(me, store.get('me', {})); draw(); } }); // played in another window or tab
 
 // id, name, what to do, progress so far, target
 const AWARDS = [

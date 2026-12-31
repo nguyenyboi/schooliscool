@@ -93,7 +93,7 @@ export function initPeople(bots) {
   // The owner sent everyone there: the site switches to the global chat and the world opens over it. Leaving lasts until the next teleport.
   let world = null, away = back.away || 0, asking = false;
   async function teleport(asked) {
-    const w = self?.world; $('pworld').hidden = !w || banned; if (!w) return world?.close(); if (world) return world.update(w); if (banned || self.banned || away === w.id || asking) return;
+    const w = self?.world; $('pworld').hidden = !w || banned; if (!w) return world?.close(); if (window.sicApp) return; // the page around this window goes there if (world) return world.update(w); if (banned || self.banned || away === w.id || asking) return;
     asking = true;
     try {
       while ($('loader') || document.querySelector('dialog[open]:not(#powers)')) await new Promise(r => setTimeout(r, 500)); // not in the middle of something else
@@ -174,7 +174,7 @@ export function initPeople(bots) {
   // ---- for the owner ----
   async function owner(p_do, p_arg = null) { reports = (await call('admin', { p_do, p_arg })).reports; $('preports').textContent = `Reports (${reports.length})`; }
   $('ppowers').onclick = () => openPowers();
-  $('pworld').onclick = () => { away = 0; teleport(true); };
+  $('pworld').onclick = () => { if (window.sicApp) return parent.document.getElementById('pworld').click(); away = 0; teleport(true); };
   $('preports').onclick = () => {
     if (!reports.length) return note('No reports.');
     for (const r of reports) {
