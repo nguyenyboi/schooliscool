@@ -4,7 +4,7 @@
 import { $, el, store } from './util.js';
 import { check, HELP } from './safety.js';
 import { ROLES, newcomer, realName } from './people.js';
-import config from './chat-server.js';
+import config, { rpc } from './chat-server.js';
 
 const DAY = 86400000, HIDE_AT = 3; // reports from this many people hide a message
 // No waiting between messages, but 6 within 5 seconds is a timeout: 1 minute, then 5, 10, 15... The server counts.
@@ -31,13 +31,7 @@ export function initPeople(bots) {
   $('sides').hidden = false;
 
   // ---- connecting ----
-  // Calls one of the functions in schema.sql. Resolves with its answer, or throws with .code set to why not.
-  async function call(fn, args) {
-    const res = await fetch(`${config.url}/rest/v1/rpc/chat_${fn}`, { method: 'POST', headers: { apikey: config.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_secret: secret, ...args }), signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error(`The chat server answered ${res.status}`);
-    const out = await res.json(); if (out.error) throw Object.assign(new Error(out.error), { code: out.error, until: out.until });
-    return out;
-  }
+  const call = (fn, args) => rpc(`chat_${fn}`, { p_secret: secret, ...args });
   const connect = () => starting ??= (async () => {
     say('Connecting…'); secret = store.get('chatkey', ''); let who;
     for (let i = 0; !who; i++) try { who = await call('join', { p_name: newcomer(ROLES[0], []).name }); } catch (e) { if (e.code !== 'name' || i > 4) throw e; } // that name was taken: try another

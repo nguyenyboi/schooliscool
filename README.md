@@ -34,6 +34,7 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/chat.js`, `js/brain.js` | The bots and their scenes, and how they understand and answer you |
 | `js/people.js` | Random bot names, personalities, and what they say when they join or leave |
 | `js/global.js`, `js/chat-server.js`, `supabase/schema.sql` | Chat with real people, the Supabase project it uses, and what everyone is allowed to do |
+| `js/account.js`, `supabase/accounts.sql` | Signing in, and keeping the save in the account |
 | `js/ai.js` | Loads and runs the AI |
 | `js/prefs.js`, `js/settings.js` | Saved settings, and the Settings tab |
 | `model/` | SmolLM2-360M-Instruct (Q4_K_M GGUF), split into 45 MB parts for GitHub |
@@ -46,7 +47,7 @@ SmolLM2: Apache 2.0. wllama: MIT. Figtree and Cabin Sketch: OFL. Game icons: Twe
 
 ## Chat with real people
 
-It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql` in its SQL editor and change those two. Never add a secret or `service_role` key.
+It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql` and then `supabase/accounts.sql` in its SQL editor and change those two. Never add a secret or `service_role` key.
 
 To make someone a moderator, run this in the SQL editor with their chat name, then reload the page. They get Reports, Pause chat, Delete and Ban.
 
@@ -55,3 +56,11 @@ update chat.users set admin = true where name = 'SleepyWaffle482';
 ```
 
 Six messages in 5 seconds is a timeout: 1 minute, then 5, 10, 15 and so on, starting over a day after the last one (`chat_send` in the schema). Messages are deleted after a day, every hour. A ban is tied to that browser, so someone who clears its data can come back; Pause chat stops everyone. Supabase pauses free projects that nobody uses for about a week; press Restore in its dashboard.
+
+## Accounts
+
+A username and password in Settings. Passwords can't be read back by anyone, including you: only a bcrypt hash is stored. If someone forgets theirs, set a new one in the SQL editor and tell them to change it:
+
+```sql
+update chat.accounts set pass = chat.lock('a new password'), fails = 0 where lower(name) = lower('their_username');
+```

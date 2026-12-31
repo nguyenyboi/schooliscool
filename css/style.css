@@ -142,6 +142,7 @@ footer{padding:0 20px 18px;text-align:center;font-size:.78rem}
 .passage .right{color:var(--accent)}.passage .wrong{background:#b3261e;color:#fff}
 
 #settings{columns:340px;column-gap:16px}
+#account>div,#account form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}#account .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}#account [role=status]:empty{display:none}
 .setting{display:grid;gap:5px}.setting>span{font-weight:600}
 .switch{display:flex;gap:10px;align-items:flex-start}.switch input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--accent)}.switch small{display:block}
 .row>input[type=color]{flex:0 0 64px}

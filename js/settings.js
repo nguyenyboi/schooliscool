@@ -1,4 +1,5 @@
 import { $, el, calm } from './util.js';
+import { initAccount } from './account.js';
 
 export const THEMES = { chalk: 'Chalkboard green', midnight: 'Midnight blue', plum: 'Plum', black: 'Black', ocean: 'Deep ocean', ember: 'Ember', arcade: 'Arcade night', coffee: 'Coffee', slate: 'Slate' };
 
@@ -92,14 +93,14 @@ export function initSettings(root) {
     try {
       const file = load.files[0]; load.value = ''; if (!file) return;
       const { schoolIsCool, data } = JSON.parse(await file.text()); if (schoolIsCool !== 1 || typeof data !== 'object' || !data) throw 0;
-      const good = Object.entries(data).filter(([k, v]) => /^sic_[a-z]+$/.test(k) && typeof v === 'string' && (JSON.parse(v), true)); if (!good.length) throw 0;
+      const good = Object.entries(data).filter(([k, v]) => /^sic_[a-z]+$/.test(k) && !/^sic_(account|chatkey)$/.test(k) && typeof v === 'string' && (JSON.parse(v), true)); if (!good.length) throw 0;
       // A save can't switch restrictions off, since that needs both confirmations. The screen type belongs to this device.
       good.forEach(([k, v]) => localStorage.setItem(k, k === 'sic_prefs' ? JSON.stringify({ ...JSON.parse(v), safe: prefs.safe, screen: prefs.screen }) : v)); location.reload();
     } catch { saveNote.textContent = "That file isn't a School Is Cool save."; }
   };
   group('Your save', el('p', { className: 'muted', textContent: 'Move your scores, level, notes and settings to another computer.' }),
     el('button', { type: 'button', className: 'btn', textContent: 'Download my save', onclick: () => {
-      const data = Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('sic_')).map(k => [k, localStorage.getItem(k)])), url = URL.createObjectURL(new Blob([JSON.stringify({ schoolIsCool: 1, data })], { type: 'application/json' }));
+      const data = Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('sic_') && !/^sic_(account|chatkey)$/.test(k)).map(k => [k, localStorage.getItem(k)])), url = URL.createObjectURL(new Blob([JSON.stringify({ schoolIsCool: 1, data })], { type: 'application/json' }));
       el('a', { href: url, download: 'school-is-cool-save.json' }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000); saveNote.textContent = 'Saved to your downloads.';
     } }),
     el('button', { type: 'button', className: 'btn', textContent: 'Load a save (replaces what is here)', onclick: () => load.click() }), load, saveNote);
@@ -111,10 +112,10 @@ export function initSettings(root) {
   install.onclick = async () => { await prompt?.prompt(); prompt = null; install.hidden = true; };
   group('Install as an app', how, install);
 
-  group('Reset', el('p', { className: 'muted', textContent: 'Everything is saved in this browser only.' }),
+  group('Reset', el('p', { className: 'muted', textContent: 'Your save is in this browser, and in your account if you\'re signed in. Deleting it here deletes it there too.' }),
     twice('Reset settings', 'Tap again to reset settings', () => { prefs.reset(); sync(); said.textContent = 'Settings are back to default.'; }),
     twice('Delete scores, levels and notes', 'Tap again to delete them', () => {
-      try { Object.keys(localStorage).filter(k => k.startsWith('sic_') && k !== 'sic_prefs').forEach(k => localStorage.removeItem(k)); } catch {}
+      try { Object.keys(localStorage).filter(k => k.startsWith('sic_') && k !== 'sic_prefs' && !/^sic_(account|chatkey)$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch {}
       location.reload();
     }),
     twice('Delete the downloaded AI (271 MB)', 'Tap again to delete the AI', async () => {
@@ -123,6 +124,6 @@ export function initSettings(root) {
     }), said);
 
   const sync = () => syncs.forEach(f => f());
-  sync();
+  sync(); initAccount(root);
   return { show: sync }; // search can change the theme too
 }

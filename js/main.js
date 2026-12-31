@@ -96,7 +96,8 @@ addEventListener('resize', movePill); document.fonts?.ready.then(movePill);
 prefs.apply(); exactDevice().then(name => { $('device').textContent = name; $('oslogo').innerHTML = logo(name); });
 startBackground($('bg')); 
 // On anything that isn't a computer, ask once what it is. Settings can change it later.
-const begin = () => prefs.loading ? loader() : $('loader').remove();
+let again = false; try { again = !!sessionStorage.getItem('sic_noload'); sessionStorage.removeItem('sic_noload'); } catch {} // reloaded by signing in or out: no second loading screen
+const begin = () => prefs.loading && !again ? loader() : $('loader').remove();
 if (prefs.handheld && !prefs.screen) {
   const box = $('which'); $('pick-' + prefs.guess()).classList.add('main'); box.addEventListener('cancel', e => e.preventDefault());
   for (const k of ['phone', 'tablet']) $('pick-' + k).onclick = () => { prefs.save({ screen: k }); box.close(); };
