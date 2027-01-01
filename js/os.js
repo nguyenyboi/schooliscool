@@ -298,10 +298,19 @@ const flush = () => { for (const w of wins.values()) w.flush?.(); };
 const watch = () => { const f = document.activeElement; if (f === active) return; active = f; if (f?.tagName === 'IFRAME') for (const w of wins.values()) if (w.frame === f && !w.min) focus(w); };
 const keyboard = w => { if (w === front && !opened() && !popped) { (w.first || w.frame || w.body).focus?.({ preventScroll: true }); active = document.activeElement; } }; // so a game can be played right away
 
+// The logo: a graduation cap with sunglasses, because School Is Cool. Every copy needs its own color names, or hiding one would blank the others
+let logos = 0;
+function logo() {
+  const n = `olg${++logos}`, box = el('i', { className: 'ologo' }), fade = (k, a, b) => `<linearGradient id="${n}${k}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+  box.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs>${fade('a', '#5ff0e0', '#7a5cff')}${fade('b', '#ff5fa8', '#ff9a3d')}<linearGradient id="${n}c" gradientUnits="userSpaceOnUse" x1="0" x2="64"><stop stop-color="#ff5fa8"/><stop offset="1" stop-color="#ff9a3d"/></linearGradient></defs>
+<g class="ocap"><path d="M32 5 58 17 32 29 6 17Z" fill="url(#${n}a)" stroke="url(#${n}a)" stroke-width="5" stroke-linejoin="round"/><g class="otassel"><path d="M32 16.500 58 18V27" fill="none" stroke="#ffd95a" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/><circle cx="58" cy="29" r="3.500" fill="#ffd95a"/></g></g>
+<g class="oshades"><path d="M2 38.500H62" stroke="url(#${n}c)" stroke-width="5" stroke-linecap="round"/><path d="M6 39H28L26.500 50C26 54.500 23 57 19 57H14.500C10.500 57 7.500 54.500 7 50ZM36 39H58L57 50C56.500 54.500 53.500 57 49.500 57H45C41 57 38 54.500 37.500 50Z" fill="url(#${n}b)" stroke="url(#${n}b)" stroke-width="3" stroke-linejoin="round"/><path d="M13 44 18 51M43 44 48 51" stroke="#fff" stroke-width="3.500" stroke-linecap="round" opacity=".9"/></g></svg>`;
+  return box;
+}
 export function startOS({ exit, windows } = {}) {
   if (root) return; onexit = exit; top = 1; began = performance.now(); overview = false; shown = [];
   desk = el('div', { className: 'odesk' }); time = el('span'); quick = el('span'); start = el('div', { id: 'omenu', hidden: true }); dock = el('div', { className: 'odock' });
-  const four = el('i', { className: 'ofour' }, el('b'), el('b'), el('b'), el('b')), go = btn('otask', 'Start', () => { unpop(); menu(!opened()); }, four), clock = btn('otime', 'Calendar', () => calendar(clock), time), sets = btn('otime oset', 'Quick settings', () => quicks(sets), quick); go.id = 'ostart'; go.setAttribute('aria-expanded', 'false');
+  const go = btn('otask', 'Start', () => { unpop(); menu(!opened()); }, logo()), clock = btn('otime', 'Calendar', () => calendar(clock), time), sets = btn('otime oset', 'Quick settings', () => quicks(sets), quick); go.id = 'ostart'; go.setAttribute('aria-expanded', 'false');
   dock.append(go, btn('otask', 'See all windows', viewAll, el('i', { className: 'oboth' })));
   start.append(el('input', { type: 'search', placeholder: 'Search for apps, files and games', autocomplete: 'off', oninput: e => fill(e.target.value), onkeydown: e => { if (e.key === 'Enter') start.querySelector('.orow')?.click(); } }), el('div', { className: 'olist' }), el('div', { className: 'ofoot' }, el('span', { textContent: store.get('account', null)?.user || 'Guest' }), btn('btn', 'Lock', lock, '🔒 Lock'), btn('btn', 'Leave Test OS', stopOS, '⏻ Leave Test OS')));
   start.querySelector('input').setAttribute('aria-label', 'Search for apps, files and games');
@@ -312,7 +321,7 @@ export function startOS({ exit, windows } = {}) {
   desk.addEventListener('pointerdown', e => { if (e.target === desk || e.target.className === 'oicons') { if (overview) leaveView(); focus(null); } });
   desk.addEventListener('contextmenu', e => { if (e.target !== desk && e.target.className !== 'oicons') return; e.preventDefault(); ctx(e.clientX, e.clientY, [['New note', () => openApp('notepad', { file: '' })], ['New drawing', () => openApp('paint', { file: '' })], null, ['Next wallpaper', () => { const k = Object.keys(WALLS); setLook({ wall: k[(k.indexOf(look().wall) + 1) % k.length] }); }], ['Put icons in order', OS.tidy], ['Personalize', () => openApp('personalize')], null, ['Task Manager', () => openApp('manager')], ['Terminal', () => openApp('terminal')]]); });
   document.body.append(root); document.body.classList.add('os'); if (document.activeElement !== document.body) document.activeElement?.blur(); dress(); icons();
-  if (!windows) { const b = el('div', { className: 'oboot' }, four.cloneNode(true), el('div', { className: 'ospin' }), el('p', { textContent: 'Test OS' })); root.append(b); setTimeout(() => b.classList.add('gone'), 1300); setTimeout(() => b.remove(), 1800); if (!still()) desk.animate([{ transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 900, delay: 1250, easing: OUT, fill: 'backwards' }); }
+  if (!windows) { const b = el('div', { className: 'oboot' }, logo(), el('div', { className: 'ospin' }), el('p', { textContent: 'Test OS' })); root.append(b); setTimeout(() => b.classList.add('gone'), 1300); setTimeout(() => b.remove(), 1800); if (!still()) desk.animate([{ transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 900, delay: 1250, easing: OUT, fill: 'backwards' }); }
   ticking = [setInterval(tick, 1000), setInterval(watch, 250)]; addEventListener('keydown', keys, true); addEventListener('resize', fit); addEventListener('pagehide', flush); addEventListener('os-files', wallGone); window.sicOpen = openApp;
   navigator.getBattery?.().then(b => { power = b; tick(); }).catch(() => {});
   const open = windows || look().again && spots().open || []; for (const at of Array.isArray(open) ? open : []) if (APPS[at?.app]) openApp(at.app, { at });
