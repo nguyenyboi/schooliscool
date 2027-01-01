@@ -1,5 +1,5 @@
 // Smooth movement for the whole page: things that spring in, cards that lean toward the mouse, and a cover that grows into its game.
-// All of it stops when the visitor's device or the setting "Smooth animations" says so.
+// All of it stops when the visitor's device or the setting "Smooth animation" says so.
 import { calm } from './util.js';
 
 export const moving = () => prefs.motion && !calm.matches;

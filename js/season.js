@@ -12,7 +12,7 @@ export function initSeason({ play }) {
   let S = SEASONS.winter, key = '', title = '', on = false, frame = 0, last = 0, t = 0, sharp = 1.5, cost = 0, W = 0, H = 0, kind = '';
   let pile = new Float32Array(1), logo = [], flakes = [], settled = [], balls = [], things = [], bits = [];
   const COL = 4, e = { w: 0, h: 0, s: 1, gy: 0, top: 0, pond: [0, 0], deep: 0, low: 0, goal: 0, ice: newIce(), balls: [], bed: x => 0, edges: d => [0, 0], who: 0, wave: 0, base: x => e.gy };
-  const quiet = () => !prefs.motion || calm.matches && !prefs.season; // the device asks for less motion, unless a season was picked on purpose
+  const quiet = () => calm.matches && !prefs.season; // the device asks for less motion, unless a season was picked on purpose
   const winter = () => key === 'winter', wet = x => x > e.pond[0] && x < e.pond[1];
   const depth = x => winter() ? pile[clamp(x / COL | 0, 0, pile.length - 1)] : 0;
   const wide = () => document.documentElement.clientWidth;

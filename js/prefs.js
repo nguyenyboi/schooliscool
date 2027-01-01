@@ -4,13 +4,15 @@
   // A window in Test OS (js/os.js) is this same page showing only one tab. window.sicApp is which.
   let app = ''; try { const a = new URLSearchParams(location.search).get('app'); if (a && parent !== window && parent.location.origin === location.origin && /^(main|games|tools|proxies|ai|chat|settings)$/.test(a)) app = a; } catch {}
   window.sicApp = app; if (app) root.dataset.app = app;
-  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', bg: '', motion: true, loading: true, start: 'main', season: '', screen: '', chatter: 'normal', safe: true };
+  // Smooth animation is off on Chromebooks until someone turns it on. They keep their own choice (motionCros), because settings follow your account to other devices.
+  const cros = /CrOS/.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Chrome OS', read = p => ({ ...p, motion: cros ? p.motionCros === true : p.motion !== false });
+  const DEFAULTS = { logo: '', name: '', theme: 'chalk', accent: '', bg: '', motion: !cros, loading: true, start: 'main', season: '', screen: '', chatter: 'normal', safe: true };
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
   if (saved.doodles === false && !saved.bg) saved.bg = 'none'; // older versions had an on/off switch
   delete saved.doodles;
   if (!('season' in saved) && saved.start === 'games') delete saved.start; // Games was the default before there was a Main tab
   let icon = document.querySelector('link[rel=icon]'), defaultIcon = icon.href, defaultTitle = document.title;
-  const prefs = window.prefs = { ...DEFAULTS, ...saved };
+  const prefs = window.prefs = { ...DEFAULTS, ...read(saved) };
   prefs.safe = saved.safe !== false; // restrictions for the AI and chat
   const secret = v => Object.defineProperty(prefs, v[0], { value: v[1], enumerable: false });
 
@@ -50,8 +52,11 @@
     });
   }]);
   // Returns false if the browser wouldn't save it (storage full or blocked).
-  secret(['save', change => { Object.assign(prefs, change); prefs.apply(); try { localStorage.setItem(KEY, JSON.stringify(prefs)); return true; } catch { return false; } }]);
+  secret(['save', change => {
+    Object.assign(prefs, change); if (cros) prefs.motionCros = prefs.motion; prefs.apply();
+    try { localStorage.setItem(KEY, JSON.stringify(cros ? { ...prefs, motion: saved.motion } : prefs)); return true; } catch { return false; }
+  }]);
   secret(['reset', () => prefs.save(DEFAULTS)]);
   prefs.apply();
-  addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; try { Object.assign(prefs, JSON.parse(e.newValue)); prefs.apply(); } catch {} }); // changed in another window or tab
+  addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; try { saved = JSON.parse(e.newValue); Object.assign(prefs, read(saved)); prefs.apply(); } catch {} }); // changed in another window or tab
 })();

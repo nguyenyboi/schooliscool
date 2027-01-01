@@ -19,7 +19,7 @@
 [data-theme=coffee]{--board:#211914;--panel:#30251d;--deep:#15100c;--line:#594738;--dim:#c5b3a3;--raise:#433529;--glow:#6b4a1f88}
 [data-theme=slate]{--board:#1b2027;--panel:#272e38;--deep:#12161b;--line:#48535f;--dim:#b0bac5;--raise:#36404c;--glow:#3b506b88}
 .noload #loader{display:none}
-[data-motion=off] *,[data-motion=off] ::before{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+html[data-motion=off],[data-motion=off] *,[data-motion=off] ::before,[data-motion=off] ::after{scroll-behavior:auto!important;transition-duration:.01ms!important;transition-delay:0s!important;animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{scrollbar-gutter:stable;background:var(--board)}
@@ -196,7 +196,7 @@ aside label{font-size:.85rem;color:var(--dim)}aside label input{width:100%;margi
 }
 @media(max-width:480px){header{gap:8px}header .brand{flex:1 1 0;flex-direction:column;align-items:flex-start;gap:1px}header .logo{font-size:min(1.6rem,6.3vw)}.about{font-size:.74rem;line-height:1.15}.quick{gap:6px}.quick .btn{padding:5px 10px;font-size:.85rem}}
 @media(max-width:430px){nav button{padding:8px 5px;font-size:.86rem}}@media(max-width:360px){nav button{padding:8px 3px;font-size:.78rem}}
-@media(prefers-reduced-motion:reduce){*,::before{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+@media(prefers-reduced-motion:reduce){*,::before,::after{scroll-behavior:auto!important;transition-duration:.01ms!important;transition-delay:0s!important;animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important}}
 #today{display:grid;gap:7px;justify-items:center}#today h3{margin:0;font-size:1rem;text-shadow:0 0 5px var(--halo),0 0 12px var(--halo),0 1px 2px var(--halo)}
 #daily{display:flex;gap:10px}#daily button{all:unset;box-sizing:border-box;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:10px;width:206px;padding:6px 12px 6px 6px;text-align:left;color:var(--chalk);background:color-mix(in srgb,var(--panel) 92%,transparent);border:1.5px solid var(--line);border-radius:14px;box-shadow:0 4px 14px #0004;transition:border-color .15s,transform .15s}
 #daily button:hover{border-color:var(--accent);transform:translateY(-2px)}#daily button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}#daily .done{border-color:var(--accent)}

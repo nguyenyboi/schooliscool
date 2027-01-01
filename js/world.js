@@ -146,7 +146,7 @@ export function openWorld(o) {
   function joke(p, k, by) {
     if (!JOKES[k]) return; p.joke = { k, end: performance.now() + JOKES[k][1] * 1000 }; if (p !== me) return; const n = players.get(by)?.n; say2(`${n && n !== '…' ? n : 'Someone'} trolled you: ${JOKES[k][0]}!`, '#ff9ab3');
     if (k === 'fling') { me.joke = null; me.vy = -1300; me.vx = (Math.random() < .5 ? -1 : 1) * 700; me.fly = .8; me.ground = false; me.on = null; me.jumps = 1; if (me.run) me.run.odd = true; }
-    if (k === 'flip' && still3) me.joke.k = 'swap'; else if (k === 'flip') { c.style.rotate = '180deg'; setTimeout(() => c.style.rotate = '', 8000); }
+    if (k === 'flip' && calm.matches) me.joke.k = 'swap'; else if (k === 'flip') { c.style.rotate = '180deg'; setTimeout(() => c.style.rotate = '', 8000); }
     if (k === 'fakeban') { const b = el('div', { className: 'wban' }, el('b', { textContent: 'YOU ARE BANNED' }), el('span', { textContent: 'Reason: too cool' })); box.append(b); setTimeout(() => { b.firstChild.textContent = 'Just kidding!'; b.lastChild.textContent = 'You got trolled.'; }, 3000); setTimeout(() => b.remove(), 5000); }
   }
   // clicks on the world: the board's play buttons, and players for moderators
@@ -241,7 +241,7 @@ export function openWorld(o) {
   function draw(now, dt) {
     const eye = show ? show.body : me;
     const z = Math.max(.55, Math.min(1.15, Math.min(vw / 620, vh / 700))), w = vw / z, h = vh / z, tx = Math.max(0, Math.min(W - w, eye.x + ahead - w / 2)), low2 = touch && vh > 480 ? vw <= 1080 ? 168 : 112 : 0, ty = Math.min(H - h + low2 / z, eye.y - (low + (vh - low - low2) * .62) / z); // you stay in the part that the chat and the buttons leave free
-     cam ??= [tx, ty]; ahead += (Math.max(-1, Math.min(1, eye.vx / 420)) * Math.min(90, w * .1) - ahead) * (1 - Math.exp(-dt * 2.2)); cam[0] += (tx - cam[0]) * (1 - Math.exp(-dt * 9)); cam[1] += (ty - cam[1]) * (1 - Math.exp(-dt * 9)); const cx = w > W ? (W - w) / 2 : cam[0], cy = cam[1]; view = { cx, cy, z };
+     if (!prefs.motion || calm.matches) { cam = [tx - ahead, ty]; ahead = 0; } cam ??= [tx, ty]; ahead += (Math.max(-1, Math.min(1, eye.vx / 420)) * Math.min(90, w * .1) - ahead) * (1 - Math.exp(-dt * 2.2)); cam[0] += (tx - cam[0]) * (1 - Math.exp(-dt * 9)); cam[1] += (ty - cam[1]) * (1 - Math.exp(-dt * 9)); const cx = w > W ? (W - w) / 2 : cam[0], cy = cam[1]; view = { cx, cy, z };
     scenery(x, { now, t: show ? show.t0 + Math.min(Math.max(0, now - show.began) / 1000, show.t) : o.now() / 1000 - 2 * TICK, plays: tops.map(t => t.length), vw, vh, DPR, z, w, h, cx, cy, me: eye, sprung, boards, bares, name: u => u === o.me ? me.n : players.get(u)?.n || known.get(u) || '…', stars, pill, font });
     const dt2 = dt; stars2 = stars2.filter(p => (p.life -= dt2) > 0); for (const p of stars2) { p.vy += 500 * dt2; p.x += p.vx * dt2; p.y += p.vy * dt2; x.globalAlpha = Math.min(1, p.life * 3); x.fillStyle = p.col; x.beginPath(); x.arc(p.x, p.y, 1.5 + 3.5 * Math.min(1, p.life * 2), 0, 7); x.fill(); } x.globalAlpha = 1;
     const all = show ? [show.body] : [...players.values()].filter(p => p !== me); if (!show) all.push(me); const s = size();
