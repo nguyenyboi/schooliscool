@@ -12,7 +12,7 @@ const TOTAL = MODEL.size, PARTS = Array.from({ length: Math.ceil(TOTAL / PART) }
 // The chat as the AI reads it. Written here rather than by the AI's own template, which changes earlier answers, and then Smart would have to read its last answer again every time.
 const chatText = list => list.map(m => `<|im_start|>${m.role}\n${m.role === 'assistant' ? MODEL.lead : ''}${m.content.replace(/<\|/g, '< |')}<|im_end|>\n`).join('') + `<|im_start|>assistant\n${MODEL.lead}`;
 const file = p => new URL('../' + p, import.meta.url).href;
-const SYSTEM = 'You are a friendly, helpful assistant for students. Answer clearly and briefly. Write math in plain text, not LaTeX.', SCHOOL = ' Keep everything suitable for school.';
+const SYSTEM = 'You are a friendly, helpful assistant for students. Answer clearly and briefly.' + (which === 'smart' ? ' Write math in plain text, not LaTeX.' : ''), SCHOOL = ' Keep everything suitable for school.';
 let wllama, loading, queue = Promise.resolve();
 
 async function download(onProgress) {
