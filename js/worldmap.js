@@ -111,7 +111,7 @@ export function step(b, keys, set, t) {
   if (dead) { respawn(b, t); out.push(['die']); return out; }
   for (const p of PORTALS) if (b.ground && Math.abs(b.y - p.y) < 2 && Math.abs(b.x - p.x) < 20) { [b.x, b.y] = p.to; b.vx = b.vy = 0; b.run = b.back = null; out.push(['portal']); return out; }
   // start gates, checkpoints and finishes
-  const normal = set.troll || !Object.keys(set).length; if (b.run && !normal) b.run.odd = true; // times only count when the owner hasn't changed the world
+  const normal = set.troll || set.fair || !Object.keys(set).length; if (b.run && !normal) b.run.odd = true; // times only count when the owner hasn't changed the world. Coils are fair: everyone can earn them
   OBBIES.forEach((o, i) => { const [gx, gy] = o.gate; if (Math.abs(b.x - gx) < 34 && Math.abs(b.y - gy) < 60) { if (b.run?.o !== i || b.run.cp) out.push(['gate', i]); b.run = { o: i, t0: t, cp: 0, odd: !normal }; b.back = [gx, gy - 1]; } });
   const p = b.on; if (b.ground && p?.obby !== undefined) {
     const mid = [p.x + p.w / 2, p.y - 1];

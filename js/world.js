@@ -42,7 +42,7 @@ export function openWorld(o) {
 
   // ---- controls ----
   const KEY = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump', Shift: 'dash', x: 'dash', ArrowDown: 'drop', s: 'drop' }, key = e => KEY[e.key] || KEY[e.key.toLowerCase()];
-  const joked = k => me.joke?.k === k && performance.now() < me.joke.end, rules = () => { const light = lowg > performance.now(), s = coil || light ? { ...set, run: (set.run || 1) * RUN[coil], g: (set.g || 1) * PULL[coil] * (light ? .5 : 1) } : set; return joked('freeze') ? { ...s, frozen: true, troll: s === set && !Object.keys(set).length } : s; };
+  const joked = k => me.joke?.k === k && performance.now() < me.joke.end, rules = () => { const light = lowg > performance.now(), fair = !light && !Object.keys(set).length, s = coil || light ? { ...set, run: (set.run || 1) * RUN[coil], g: (set.g || 1) * PULL[coil] * (light ? .5 : 1), fair } : set; return joked('freeze') ? { ...s, frozen: true, troll: fair } : s; };
   function press(k) {
     if (show) return stopShow(); if (!keys.has(k) && !me.free) { if (k === 'jump') { if (M.jump(me, rules())) puff(me.x, me.y, '#ffffff', 5); } else if (k === 'dash') { if (M.dash(me, rules())) puff(me.x, me.y - size() / 2, o.color(o.me), 8); } else if (k === 'drop') M.drop(me); } keys.add(k);
   }
@@ -66,7 +66,7 @@ export function openWorld(o) {
     if (show) return stopShow(); const l = left(k), now = performance.now(); if (isOn(k) && timed[k]) return stop1(k); if (l > 0) return say2(`${ITEMS[k][1]} unlocks after ${mmss(Math.ceil(l))} more in here.`, '#f4f2e8');
     if (k === 'slap') return slap(); if (k === 'admin') return staff();
     if (timed[k]) { const t = timed[k]; if (admin()) { t.end = t.ready = 0; return turn(k, true); } if (now < t.ready) return say2(`${ITEMS[k][1]} is ready in ${Math.ceil((t.ready - now) / 1000)} seconds.`, '#f4f2e8'); turn(k, true); t.end = now + TIMED[k][0] * 1000; return; }
-    coil = isOn(k) ? 0 : COILS.indexOf(k); me.coil = coil; gear(); say2(coil ? `${ITEMS[k][1]} on. Runs don't get a time with it.` : `${ITEMS[k][1]} off.`);
+    coil = isOn(k) ? 0 : COILS.indexOf(k); me.coil = coil; gear(); say2(coil ? `${ITEMS[k][1]} on.` : `${ITEMS[k][1]} off.`);
   }
   const gear = () => cast('gear', { g: me.god ? 1 : 0, c: coil });
   function god(v) { me.god = v; if (!v) godEnd = 0; gear(); say2(v ? 'Forcefield on. Nothing can hurt or slap you.' : 'Forcefield off.'); }
@@ -176,7 +176,7 @@ export function openWorld(o) {
       else if (what === 'portal') cam = null; else if (what === 'pad') sprung = [a, performance.now()];
       else if (what === 'gate') say2(`${OB[a].name}: go!`, OB[a].color); else if (what === 'checkpoint') { say2(`Checkpoint ${a} of ${b}`, '#93eaae'); puff(...from, '#93eaae', 10); }
       else if (what === 'finish') {
-        const record = ok && fair(b) && (!best[a] || b < best[a]); say2(!ok ? `You finished ${OB[a].name}! (No time: you used Skip, a coil or a power, or the world was changed)` : `${OB[a].name} in ${clockText(b)}${record ? '. New best!' : ''}`, OB[a].color); for (let i = 0; i < 3; i++) puff(me.x, me.y - 60, ['#ffd95a', '#ff9ab3', '#86ccff'][i], 14);
+        const record = ok && fair(b) && (!best[a] || b < best[a]); say2(!ok ? `You finished ${OB[a].name}! (No time: you used Skip or a power, or the world was changed)` : `${OB[a].name} in ${clockText(b)}${record ? '. New best!' : ''}`, OB[a].color); for (let i = 0; i < 3; i++) puff(me.x, me.y - 60, ['#ffd95a', '#ff9ab3', '#86ccff'][i], 14);
         if (ok) { emit('obby', { n: a }); if (record) { best[a] = Math.round(b * 10) / 10; store.set('obby', best); } if (fair(b)) { if (record && live && !hidden) chan.track({ b: best }); cast('win', { o: a, t: Math.round(b * 10) / 10 }); save(a, b); } }
       }
     }
