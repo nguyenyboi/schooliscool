@@ -62,7 +62,7 @@ SmolLM2: Apache 2.0. wllama: MIT. Figtree and Cabin Sketch: OFL. Game icons: Twe
 
 ## Chat with real people
 
-It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql`, `supabase/accounts.sql`, `supabase/owner.sql`, `supabase/powers.sql`, `supabase/world.sql`, `supabase/names.sql`, `supabase/refresh.sql`, `supabase/replies.sql`, `supabase/tags.sql`, `supabase/looks.sql`, `supabase/runs.sql` and `supabase/party.sql`, in that order, in its SQL editor and change those two. Never add a secret or `service_role` key.
+It uses a free Supabase project. `js/chat-server.js` has its address and public key; put `null` there to hide the chat. To use another project, run `supabase/schema.sql`, `supabase/accounts.sql`, `supabase/owner.sql`, `supabase/powers.sql`, `supabase/world.sql`, `supabase/names.sql`, `supabase/refresh.sql`, `supabase/replies.sql`, `supabase/tags.sql`, `supabase/looks.sql`, `supabase/runs.sql`, `supabase/party.sql` and `supabase/gears.sql`, in that order, in its SQL editor and change those two. Never add a secret or `service_role` key.
 
 The owner has a panel (Owner powers, in Chat and in Settings) to ban, mute, kick people off the whole site, bring them back, pick moderators and see the history. It can also warn people, give out tags and new names, post an announcement on the site, pin a message, turn on slow mode, block words, clear the chat and set off effects. To set the owner, run this in the SQL editor with their chat name:
 

@@ -5,8 +5,9 @@ import { calm } from './util.js';
 const SKY = { plaza: [[16, 28, 61], [44, 74, 120], [107, 127, 174]], lava: [[38, 12, 24], [104, 34, 34], [226, 112, 60]], tower: [[20, 12, 52], [58, 38, 118], [142, 112, 196]], lab: [[6, 26, 34], [14, 70, 78], [70, 156, 150]] };
 const mix = (a, b, k) => a.map((c, i) => c.map((v, j) => v + (b[i][j] - v) * k)), css = c => `rgb(${c.map(Math.round)})`, ease = k => Math.max(0, Math.min(1, k));
 const SKIN = [['#4a2018', '#ff8a4d'], ['#2a1f52', '#b69cff'], ['#123a3c', '#5fe0d2']];
-export const BOARD = [4860, M.FLOOR - 256]; // the board with the best times
-export const watchAt = (wx, wy) => M.OBBIES.findIndex((_, i) => Math.abs(wx - BOARD[0] - (i - 1) * 154) < 56 && Math.abs(wy - BOARD[1] - 134) < 18); // which of its play buttons is there
+export const BOARD = [4860, M.FLOOR - 302]; // the board with the best times
+export const watchAt = (wx, wy) => M.OBBIES.findIndex((_, i) => Math.abs(wx - BOARD[0] - (i - 1) * 154) < 56 && Math.abs(wy - BOARD[1] - 180) < 18); // which of its play buttons is there
+export const bareAt = (wx, wy) => M.OBBIES.findIndex((_, i) => Math.abs(wx - BOARD[0] - (i - 1) * 154) < 74 && Math.abs(wy - BOARD[1] - 92) < 19); // the same for the No Gears WR
 const clock = v => `${Math.floor(v / 60)}:${(v % 60).toFixed(1).padStart(4, '0')}`;
 
 // A soft round light, drawn once for each color.
@@ -41,7 +42,7 @@ export function person(x, p, { s, now, dt, col, mine, pic, font, pill, alpha = 1
   }
 }
 
-export function scenery(x, { now, t, vw, vh, DPR, z, w, h, cx, cy, me, sprung, boards, plays, name, stars, pill, font }) {
+export function scenery(x, { now, t, vw, vh, DPR, z, w, h, cx, cy, me, sprung, boards, bares, plays, name, stars, pill, font }) {
   const still = calm.matches || !prefs.motion, mid = cx + w / 2, see = (ax, bx, ay, by) => bx > cx - 40 && ax < cx + w + 40 && by > cy - 60 && ay < cy + h + 60;
   let sky = mix(SKY.plaza, SKY.lava, ease((3300 - mid) / 700)); sky = mix(sky, SKY.tower, ease((mid - 6300) / 500)); sky = mix(sky, SKY.lab, ease((mid - 7500) / 400));
   x.setTransform(DPR, 0, 0, DPR, 0, 0); const g = x.createLinearGradient(0, 0, 0, vh); g.addColorStop(0, css(sky[0])); g.addColorStop(.6, css(sky[1])); g.addColorStop(1, css(sky[2])); x.fillStyle = g; x.fillRect(0, 0, vw, vh);
@@ -105,8 +106,9 @@ export function scenery(x, { now, t, vw, vh, DPR, z, w, h, cx, cy, me, sprung, b
   for (const [sx, s, col] of [[4560, '← Lava Run', '#ff8a4d'], [5150, 'Sky Tower →', '#b69cff'], [6240, 'Laser Lab: portal →', '#5fe0d2'], [3560, '← Lava Run', '#ff8a4d']]) if (see(sx - 100, sx + 100, M.FLOOR - 80, M.FLOOR)) { x.fillStyle = '#6b5136'; x.fillRect(sx - 3, M.FLOOR - 52, 6, 52); sign(s, sx, M.FLOOR - 62, col); }
   // best times of the people who are here now
   const [bx, by] = BOARD; if (see(bx - 260, bx + 260, by - 20, M.FLOOR)) {
-    x.fillStyle = '#6b5136'; x.fillRect(bx - 210, by + 100, 9, 136); x.fillRect(bx + 201, by + 100, 9, 136); x.fillStyle = '#0f221dee'; pill(bx - 235, by, 470, 154, 14); x.fill(); x.lineWidth = 3; x.strokeStyle = '#6b5136'; x.stroke();
+    x.fillStyle = '#6b5136'; x.fillRect(bx - 210, by + 100, 9, 202); x.fillRect(bx + 201, by + 100, 9, 202); x.fillStyle = '#0f221dee'; pill(bx - 235, by, 470, 200, 14); x.fill(); x.lineWidth = 3; x.strokeStyle = '#6b5136'; x.stroke();
     x.fillStyle = '#f4f2e8'; x.font = `800 14px ${font}`; x.fillText('Best times', bx, by + 17);
-    M.OBBIES.forEach((o, i) => { const ox = bx + (i - 1) * 154; x.fillStyle = o.color; x.font = `800 13px ${font}`; x.fillText(o.name, ox, by + 41); x.font = `600 12px ${font}`; if (!boards[i].length) { x.fillStyle = '#a9beb6'; x.fillText('No times yet', ox, by + 62); } boards[i].forEach(([u, v], k) => { x.fillStyle = k ? '#d5dedb' : '#ffd95a'; const n = [...name(u)]; x.fillText(`${n.length > 12 ? n.slice(0, 11).join('') + '…' : n.join('')} ${clock(v)}`, ox, by + 62 + k * 20, 148); }); if (plays[i]) { x.fillStyle = o.color; pill(ox - 48, by + 122, 96, 24, 12); x.fill(); x.fillStyle = '#10211c'; x.font = `800 13px ${font}`; x.fillText('▶ Watch', ox, by + 134.5); } });
+    M.OBBIES.forEach((o, i) => { const ox = bx + (i - 1) * 154; x.fillStyle = o.color; x.font = `800 13px ${font}`; x.fillText(o.name, ox, by + 41); x.font = `600 12px ${font}`; if (!boards[i].length) { x.fillStyle = '#a9beb6'; x.fillText('No times yet', ox, by + 62); } const who = (u, v) => { const n = [...name(u)]; return `${n.length > 12 ? n.slice(0, 11).join('') + '…' : n.join('')} ${clock(v)}`; }; boards[i].forEach(([u, v], k) => { x.fillStyle = k ? '#d5dedb' : '#ffd95a'; x.fillText(`${k ? `${k + 1}.` : 'WR:'} ${who(u, v)}`, ox, by + (k ? 106 + k * 20 : 62), 148); });
+      x.fillStyle = '#8fe6ff'; x.fillText('No Gears WR:', ox, by + 84); x.fillText(bares[i] ? who(bares[i].u, bares[i].t) : 'nobody yet', ox, by + 100, 148); if (plays[i]) { x.fillStyle = o.color; pill(ox - 48, by + 168, 96, 24, 12); x.fill(); x.fillStyle = '#10211c'; x.font = `800 13px ${font}`; x.fillText('▶ Watch', ox, by + 180.5); } });
   }
 }

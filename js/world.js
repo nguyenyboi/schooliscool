@@ -5,7 +5,7 @@ import { $, el, store, emit, calm } from './util.js';
 import { realName } from './people.js';
 import { KINDS, kindOf, picOf } from './looks.js';
 import * as M from './worldmap.js';
-import { person, scenery, watchAt } from './worldart.js';
+import { person, scenery, watchAt, bareAt } from './worldart.js';
 const { W, H, FLOOR, TICK } = M;
 
 const NOTE = 100, SPOTS = ['👋', '😂', '😎', '😡', '❤️', 'GG'];
@@ -108,16 +108,16 @@ export function openWorld(o) {
   }; $('pform').addEventListener('submit', typed, true);
 
   // ---- watching the best run ---- the world is shown as it was then, so moving platforms are where they were
-  let show = null, tops = OB.map(() => []), mine = {}, rec = null, asking = false;
-  async function runs() { try { const r = await o.call('runs', {}); if (!open) return; mine = r.mine; tops = OB.map((_, i) => r.list.filter(x => x.o === i && fair(x.t))); for (const x of r.list) known.set(x.u, realName(x.n) ? x.n : 'Someone'); board(); } catch {} }
-  async function watch(i) {
-    if (asking) return; if (!tops[i]?.length) return say2(`Nobody has a recorded run of ${OB[i].name} yet. Be the first!`, OB[i].color); asking = true;
-    try { const r = await o.call('run', { p_o: i }); if (!open || !Array.isArray(r.path) || r.path.length < 4) return; still(); me.run = null; show = { o: i, path: r.path, t0: r.t0, t: r.t, began: performance.now(), body: { ...M.newBody(r.path[0], r.path[1]), u: r.u, n: realName(r.n) ? r.n : 'Someone', look: r.s } }; cam = null; news = null; }
+  let show = null, tops = OB.map(() => []), bares = [], mine = {}, mine0 = {}, rec = null, asking = false;
+  async function runs() { try { const r = await o.call('runs', {}); if (!open) return; mine = r.mine; mine0 = r.mine0 || {}; bares = OB.map((_, i) => r.bare?.find(x => x.o === i && fair(x.t))); tops = OB.map((_, i) => r.list.filter(x => x.o === i && fair(x.t))); for (const x of [...r.list, ...r.bare || []]) known.set(x.u, realName(x.n) ? x.n : 'Someone'); board(); } catch {} }
+  async function watch(i, bare = false) { // bare: the No Gears WR
+    if (asking) return; if (!(bare ? bares[i] : tops[i]?.length)) return say2(`Nobody has a recorded run of ${OB[i].name}${bare ? ' without a coil' : ''} yet. Be the first!`, OB[i].color); asking = true;
+    try { const r = await o.call('run', { p_o: i, p_bare: bare }); if (!open || !Array.isArray(r.path) || r.path.length < 4) return; still(); me.run = null; show = { o: i, path: r.path, t0: r.t0, t: r.t, began: performance.now(), body: { ...M.newBody(r.path[0], r.path[1]), u: r.u, n: realName(r.n) ? r.n : 'Someone', look: r.s } }; cam = null; news = null; }
     catch { say2('Couldn\'t load that run. Try again.'); } finally { asking = false; }
   }
   function stopShow() { show = null; cam = null; still(); }
   function pickRun() {
-    if (show) return stopShow(); const d = el('dialog', { className: 'sure' }); d.append(el('h2', { textContent: 'Watch the best runs' }), el('div', { className: 'wlist' }, ...OB.map((b, i) => { const r = tops[i][0], q = el('button', { type: 'button', className: 'btn', disabled: !r, onclick: () => { d.close(); watch(i); } }, el('b', { textContent: `▶ ${b.name}` }), el('span', { textContent: r ? `${known.get(r.u)}, ${clockText(r.t)}` : 'No recorded run yet' })); q.style.setProperty('--c', b.color); return q; })), el('div', { className: 'bar' }, el('button', { type: 'button', className: 'btn', textContent: 'Close', onclick: () => d.close() }))); d.onclose = () => { d.remove(); box.focus(); }; document.body.append(d); d.showModal();
+    if (show) return stopShow(); const d = el('dialog', { className: 'sure' }); d.append(el('h2', { textContent: 'Watch the best runs' }), el('div', { className: 'wlist' }, ...OB.flatMap((b, i) => [false, true].map(bare => { const r = bare ? bares[i] : tops[i][0], q = el('button', { type: 'button', className: 'btn', disabled: !r, onclick: () => { d.close(); watch(i, bare); } }, el('b', { textContent: `▶ ${b.name}${bare ? ', No Gears WR' : ' WR'}` }), el('span', { textContent: r ? `${known.get(r.u)}, ${clockText(r.t)}` : 'No recorded run yet' })); q.style.setProperty('--c', b.color); return q; }))), el('div', { className: 'bar' }, el('button', { type: 'button', className: 'btn', textContent: 'Close', onclick: () => d.close() }))); d.onclose = () => { d.remove(); box.focus(); }; document.body.append(d); d.showModal();
   }
   function replayShow(now) {
     const b = show.body, at = Math.max(0, now - show.began) / 1000 * REC, i = Math.floor(at) * 2, p = show.path, x0 = b.x; if (i + 3 >= p.length) { [b.x, b.y] = p.slice(-2); if (at * 2 > p.length + REC * 4) { const n = b.n, k = show.o; stopShow(); say2(`That was ${n} on ${OB[k].name}. Your turn!`, OB[k].color); } return; }
@@ -153,7 +153,7 @@ export function openWorld(o) {
   let view = null, holding = 0; const at2 = e => view && [view.cx + e.offsetX / view.z, view.cy + e.offsetY / view.z], hit = e => { const q = at2(e), s = size(); return q && [...players.values()].filter(p => p !== me && Math.abs(p.x - q[0]) < s * .8 && q[1] < p.y + s * .3 && q[1] > p.y - s * 1.9).sort((a, b) => Math.abs(a.x - q[0]) - Math.abs(b.x - q[0]))[0]; };
   const click = e => {
     box.focus(); if (show) return stopShow(); const p = o.powers && hit(e); if (p && e.button === 0 && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return ban(p); }
-    if (p && e.pointerType !== 'mouse') { clearTimeout(holding); holding = setTimeout(() => staff(p), 550); return; } if (e.button) return; const q = at2(e), i = q ? watchAt(...q) : -1; if (i >= 0) watch(i);
+    if (p && e.pointerType !== 'mouse') { clearTimeout(holding); holding = setTimeout(() => staff(p), 550); return; } if (e.button) return; const q = at2(e), i = q ? watchAt(...q) : -1; if (i >= 0) return watch(i); const j = q ? bareAt(...q) : -1; if (j >= 0) watch(j, true);
   };
 
   function emote(i) { const now = Date.now(); if (now - waved < 1000) return; waved = now; me.mood = { t: SPOTS[i], end: performance.now() + 2500 }; cast('em', { e: i }); }
@@ -169,7 +169,7 @@ export function openWorld(o) {
   const still3 = calm.matches || !prefs.motion;
   function step(t) {
     if (show) return; const held = joked('swap') ? new Set([...keys].map(k => ({ left: 'right', right: 'left' })[k] || k)) : keys;
-    const from = [me.x, me.y - size() / 2]; if (me.run && me.god) me.run.odd = true;
+    const from = [me.x, me.y - size() / 2]; if (me.run && me.god) me.run.odd = true; if (me.run && coil) me.run.gear = true;
     for (const [what, a, b, ok] of M.step(me, held, rules(), t)) {
       if (what === 'coin') { coins++; store.set('coins', coins); puff(...from, '#ffd95a', 4); }
       else if (what === 'die') { puff(...from, o.color(o.me), 18); cam = null; }
@@ -177,15 +177,15 @@ export function openWorld(o) {
       else if (what === 'gate') say2(`${OB[a].name}: go!`, OB[a].color); else if (what === 'checkpoint') { say2(`Checkpoint ${a} of ${b}`, '#93eaae'); puff(...from, '#93eaae', 10); }
       else if (what === 'finish') {
         const record = ok && fair(b) && (!best[a] || b < best[a]); say2(!ok ? `You finished ${OB[a].name}! (No time: you used Skip or a power, or the world was changed)` : `${OB[a].name} in ${clockText(b)}${record ? '. New best!' : ''}`, OB[a].color); for (let i = 0; i < 3; i++) puff(me.x, me.y - 60, ['#ffd95a', '#ff9ab3', '#86ccff'][i], 14);
-        if (ok) { emit('obby', { n: a }); if (record) { best[a] = Math.round(b * 10) / 10; store.set('obby', best); } if (fair(b)) { if (record && live && !hidden) chan.track({ b: best }); cast('win', { o: a, t: Math.round(b * 10) / 10 }); save(a, b); } }
+        if (ok) { emit('obby', { n: a }); if (record) { best[a] = Math.round(b * 10) / 10; store.set('obby', best); } if (fair(b)) { if (record && live && !hidden) chan.track({ b: best }); cast('win', { o: a, t: Math.round(b * 10) / 10, g: rec?.run.gear ? 1 : 0 }); save(a, b); } }
       }
     }
     if (me.run !== rec?.run) rec = me.run ? { run: me.run, path: [], n: 0 } : null; if (rec && rec.n++ % (60 / REC) === 0 && rec.path.length < 24000) rec.path.push(Math.round(me.x), Math.round(me.y));
     if (me.vy > 150 && !me.free && !set.frozen) for (const p of players.values()) if (p !== me && Math.abs(p.x - me.x) < size() * .75 && me.y > p.y - size() * 1.15 && me.y < p.y - size() * .55) { me.vy = -680; me.jumps = 1; me.dash = true; puff(me.x, me.y, '#ffffff', 5); break; } // bounce off someone's head
   }
   async function save(i, t) { // the recording goes to the server. It checks that it could be real
-    if (!rec || t < 4 || t > 600 || mine[i] <= t) return; const path = [...rec.path, Math.round(me.x), Math.round(me.y)], t0 = rec.run.t0; if (Math.abs(path.length / 2 - t * REC) > 25) return;
-    try { await o.call('run_save', { p_o: i, p_t: Math.round(t * 100) / 100, p_t0: t0, p_path: path }); await runs(); if (open && tops[i][0]?.u === o.me) say2(`You have the best time on ${OB[i].name}! Everyone can watch your run now.`, OB[i].color); } catch {}
+    if (!rec || t < 4 || t > 600) return; const gear = !!rec.run.gear; if ((gear ? mine : mine0)[i] <= t) return; const path = [...rec.path, Math.round(me.x), Math.round(me.y)], t0 = rec.run.t0; if (Math.abs(path.length / 2 - t * REC) > 25) return;
+    try { await o.call('run_save', { p_o: i, p_t: Math.round(t * 100) / 100, p_t0: t0, p_path: path, p_gear: gear }); await runs(); if (!open) return; const is = r => r?.u === o.me && Math.abs(r.t - t) < .02; if (!is(tops[i][0]) && is(bares[i])) say2(`You have the No Gears WR on ${OB[i].name}!`, '#8fe6ff'); else if (is(tops[i][0])) say2(`You have the best time on ${OB[i].name}! Everyone can watch your run now.`, OB[i].color); } catch {}
   }
   function record(now) {
     if (hidden) return;
@@ -209,7 +209,7 @@ export function openWorld(o) {
   });
   chan.on('broadcast', { event: 'em' }, ({ payload }) => { const p = players.get(payload?.u); if (p && p !== me && SPOTS[payload.e]) p.mood = { t: SPOTS[payload.e], end: performance.now() + 2500 }; });
   chan.on('broadcast', { event: 'gear' }, ({ payload }) => { const p = players.get(payload?.u); if (p && p !== me) { p.god = payload.g === 1; p.coil = COILS[payload.c] ? payload.c : 0; } });
-  chan.on('broadcast', { event: 'win' }, ({ payload }) => { const p = players.get(payload?.u), b = OB[payload?.o]; if (p && p !== me && b && fair(payload.t) && !(p.won > Date.now() - 4000)) { p.won = Date.now(); say2(`${p.n} finished ${b.name} in ${clockText(payload.t)}`, b.color); if (!(tops[payload.o][2]?.t <= payload.t)) { clearTimeout(later); later = setTimeout(runs, 1500 + Math.random() * 4000); } } }); let later = 0;
+  chan.on('broadcast', { event: 'win' }, ({ payload }) => { const p = players.get(payload?.u), b = OB[payload?.o]; if (p && p !== me && b && fair(payload.t) && !(p.won > Date.now() - 4000)) { p.won = Date.now(); say2(`${p.n} finished ${b.name} in ${clockText(payload.t)}`, b.color); if (!(tops[payload.o][2]?.t <= payload.t) || payload.g === 0 && !(bares[payload.o]?.t <= payload.t)) { clearTimeout(later); later = setTimeout(runs, 1500 + Math.random() * 4000); } } }); let later = 0;
   chan.on('broadcast', { event: 'slap' }, ({ payload }) => {
     const p = players.get(payload?.u), f = payload?.f === -1 ? -1 : 1, now = performance.now(); if (!p || p === me || now - (p.hit || -1e9) < SLAP - 400) return; p.hit = now; p.face = f; p.slap = { at: now, f };
     if (payload.to !== o.me || me.free || me.god || show || hidden || rules().frozen || Math.abs(p.x - me.x) > 500 || Math.abs(p.y - me.y) > 400) return;
@@ -242,7 +242,7 @@ export function openWorld(o) {
     const eye = show ? show.body : me;
     const z = Math.max(.55, Math.min(1.15, Math.min(vw / 620, vh / 700))), w = vw / z, h = vh / z, tx = Math.max(0, Math.min(W - w, eye.x + ahead - w / 2)), low2 = touch && vh > 480 ? vw <= 1080 ? 168 : 112 : 0, ty = Math.min(H - h + low2 / z, eye.y - (low + (vh - low - low2) * .62) / z); // you stay in the part that the chat and the buttons leave free
      cam ??= [tx, ty]; ahead += (Math.max(-1, Math.min(1, eye.vx / 420)) * Math.min(90, w * .1) - ahead) * (1 - Math.exp(-dt * 2.2)); cam[0] += (tx - cam[0]) * (1 - Math.exp(-dt * 9)); cam[1] += (ty - cam[1]) * (1 - Math.exp(-dt * 9)); const cx = w > W ? (W - w) / 2 : cam[0], cy = cam[1]; view = { cx, cy, z };
-    scenery(x, { now, t: show ? show.t0 + Math.min(Math.max(0, now - show.began) / 1000, show.t) : o.now() / 1000 - 2 * TICK, plays: tops.map(t => t.length), vw, vh, DPR, z, w, h, cx, cy, me: eye, sprung, boards, name: u => u === o.me ? me.n : players.get(u)?.n || known.get(u) || '…', stars, pill, font });
+    scenery(x, { now, t: show ? show.t0 + Math.min(Math.max(0, now - show.began) / 1000, show.t) : o.now() / 1000 - 2 * TICK, plays: tops.map(t => t.length), vw, vh, DPR, z, w, h, cx, cy, me: eye, sprung, boards, bares, name: u => u === o.me ? me.n : players.get(u)?.n || known.get(u) || '…', stars, pill, font });
     const dt2 = dt; stars2 = stars2.filter(p => (p.life -= dt2) > 0); for (const p of stars2) { p.vy += 500 * dt2; p.x += p.vx * dt2; p.y += p.vy * dt2; x.globalAlpha = Math.min(1, p.life * 3); x.fillStyle = p.col; x.beginPath(); x.arc(p.x, p.y, 1.5 + 3.5 * Math.min(1, p.life * 2), 0, 7); x.fill(); } x.globalAlpha = 1;
     const all = show ? [show.body] : [...players.values()].filter(p => p !== me); if (!show) all.push(me); const s = size();
     for (const p of all) person(x, p, { s, now, dt, col: o.color(p.u), mine: p === me, pic: picOf(p.look), font, pill, alpha: p === me && hidden ? .4 : 1 }); x.textAlign = 'center'; x.textBaseline = 'middle';
