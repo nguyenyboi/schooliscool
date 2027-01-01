@@ -52,13 +52,13 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `supabase/runs.sql` | Recorded obby runs, and trolls for moderators and the owner |
 | `js/ai.js` | Loads and runs the AI |
 | `js/prefs.js`, `js/settings.js` | Saved settings, and the Settings tab |
-| `model/` | SmolLM2-360M-Instruct (Q4_K_M GGUF), split into 45 MB parts for GitHub |
+| `model/` | The two AIs, Qwen3.5-0.8B (Smart) and SmolLM2-360M-Instruct (Fast), both Q4_K_M GGUF, split into 45 MB parts for GitHub |
 | `vendor/` | wllama 4.1.0, which runs llama.cpp in the browser |
 | `img/covers/` | One cover per game, numbered by position in `G`. Add one when you add a game, and give the game a kind in `js/arcade.js`. |
 
 ## Licenses
 
-SmolLM2: Apache 2.0. wllama: MIT. Figtree and Cabin Sketch: OFL. Game icons: Twemoji, CC BY 4.0.
+Qwen3.5 and SmolLM2: Apache 2.0. wllama: MIT. Figtree and Cabin Sketch: OFL. Game icons: Twemoji, CC BY 4.0.
 
 ## Chat with real people
 

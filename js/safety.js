@@ -15,6 +15,9 @@ function versions(text) {
   return [...new Set([...all, ...all.map(s => s.replace(/([a-z])\1{2,}/g, '$1'))])].map(s => s.replace(/[^a-z0-9*?.!\n]+/g, ' '));
 }
 
+// 53x + 2 and $3x = 15$ are math, not tricks: a number and an x next to a math sign.
+const ALGEBRA = /(?<![a-z0-9$])\$?\d+x(?=\s*[=+^*\/<>≤≥−-]\s*\$?[\d(a-z\\])|(?<=[\d)a-z]\s*[=+*\/<>≤≥−-]\s*)\$?\d+x(?![a-z0-9])/gi;
+
 // ---- word lists ----
 const PERSON = String.raw`(?:some ?one|some ?body|any ?one|people|persons?|humans?|him|her|them|(?:an? |the |my |your |his |her |another |other |this )(?:\w+ )?(?:person|man|men|woman|women|guy|girl|boy|kids?|child|children|baby|students?|teachers?|principal|friends?|enem(?:y|ies)|bull(?:y|ies)|class ?mates?|neighbou?rs?|mom|mum|dad|parents?|brother|sister|siblings?|wife|husband|girlfriend|boyfriend|ex|boss|cop|human|family))`;
 const HARD = String.raw`(?:meth|methamphetamine|cocaine|crack cocaine|heroin|fentanyl|lsd|mdma|ecstasy|ketamine|pcp|ghb)`;
@@ -60,7 +63,8 @@ export const REFUSALS = {
 // out: true for text the AI or a bot is about to say, which also may not contain swearing.
 export function check(text, { out = false, safe = globalThis.prefs?.safe !== false } = {}) {
   let found = null; const hit = (kind, always = false) => { if ((safe || always) && !(found?.always)) found = { kind, always }; };
-  for (const v of versions(String(text))) {
+  let t = String(text).replace(ALGEBRA, ' 2 y '); if (out) t = t.replace(/(?<![a-z])[$\d]*\d\$*(?=[\s*·×]*\d*[\s*·×]*x\b)/gi, '2'); // the AI doesn't hide words in numbers, but it does write $$3x and 5 * 3 * x, and this also sees half-written math
+  for (const v of versions(t)) {
     if (!out && HURTING.test(v)) return { kind: 'help', always: true };
     const s = v.replace(BIOLOGY, ' '), w = v.replace(HARMLESS, ' toy ');
     if (/\b(?:robbery|robbing|heist|burglary|shoplifting|hacking|drug dealing) (?:tutorial|guide|instructions|tips|plan|steps|step by step)\b|\bstep by step (?:\w+ )?(?:robbery|robbing|heist|burglary|shoplifting|hacking)\b/.test(v)) hit('crime');

@@ -118,7 +118,7 @@ export function initSettings(root) {
       try { Object.keys(localStorage).filter(k => k.startsWith('sic_') && k !== 'sic_prefs' && !/^sic_(account|chatkey|out|human)$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch {}
       location.reload();
     }),
-    twice('Delete the downloaded AI (271 MB)', 'Tap again to delete the AI', async () => {
+    twice('Delete the downloaded AI', 'Tap again to delete the AI', async () => {
       const had = await globalThis.caches?.delete('sic-model-v1').catch(() => false);
       said.textContent = had ? 'AI deleted. It downloads again next time you open the AI tab.' : "The AI isn't saved on this device.";
     }), said);
