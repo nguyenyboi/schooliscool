@@ -1,0 +1,223 @@
+--- a/cpu/event.cc
++++ b/cpu/event.cc
+@@ -37,6 +37,8 @@
+ 
+ #include "bx_debug/debug.h"
+ 
++volatile int bx_web_yield = 0, bx_web_halted = 0; // the browser page needs a turn (web.cc)
++
+ bool BX_CPU_C::handleWaitForEvent(void)
+ {
+   if (BX_CPU_THIS_PTR activity_state == BX_ACTIVITY_STATE_WAIT_FOR_SIPI) {
+@@ -109,7 +111,9 @@
+       return 1; // Return to caller of cpu_loop.
+     }
+ 
+-    BX_TICKN(10); // when in HLT run time faster for single CPU
++    if (bx_web_yield) { bx_web_halted = 1; BX_CPU_THIS_PTR async_event = 1; return 1; }
++
++    BX_TICKN(40); // when in HLT run time faster for single CPU
+   }
+ 
+   return 0;
+@@ -213,6 +217,8 @@
+     if (handleWaitForEvent()) return 1;
+   }
+ 
++  if (bx_web_yield) return 1;
++
+   if (bx_pc_system.kill_bochs_request) {
+     // setting kill_bochs_request causes the cpu loop to return ASAP.
+     return 1; // Return to caller of cpu_loop.
+--- a/cpu/cpu.h
++++ b/cpu/cpu.h
+@@ -5876,6 +5876,12 @@
+ 
+ #if BX_SUPPORT_HANDLERS_CHAINING_SPEEDUPS
+ 
++#ifdef __EMSCRIPTEN__ // a real jump, so a browser's small stack never fills up
++#define BX_TAIL [[clang::musttail]]
++#else
++#define BX_TAIL
++#endif
++
+ #define BX_COMMIT_INSTRUCTION(i) {                     \
+   BX_CPU_THIS_PTR prev_rip = RIP; /* commit new RIP */ \
+   BX_INSTR_AFTER_EXECUTION(BX_CPU_ID, (i));            \
+@@ -5885,7 +5891,7 @@
+ #define BX_EXECUTE_INSTRUCTION(i) {                    \
+   BX_INSTR_BEFORE_EXECUTION(BX_CPU_ID, (i));           \
+   RIP += (i)->ilen();                                  \
+-  return BX_CPU_CALL_METHOD(i->execute1, (i));         \
++  BX_TAIL return BX_CPU_CALL_METHOD(i->execute1, (i)); \
+ }
+ 
+ #define BX_NEXT_TRACE(i) {                             \
+@@ -5899,7 +5905,7 @@
+ 
+ #define BX_LINK_TRACE(i) {                             \
+   BX_COMMIT_INSTRUCTION(i);                            \
+-  return linkTrace(i);                                 \
++  BX_TAIL return linkTrace(i);                         \
+ }
+ 
+ #define BX_NEXT_INSTR(i) {                             \
+--- a/main.cc
++++ b/main.cc
+@@ -339,6 +339,9 @@
+     if (status == CI_ERR_NO_TEXT_CONSOLE)
+       BX_PANIC(("Bochs needed the text console, but it was not usable"));
+     // user quit the config interface, so just quit
++#ifdef __EMSCRIPTEN__
++    return 0; // stays alive, the page calls web_run
++#endif
+   } else {
+     // quit via longjmp
+   }
+@@ -983,6 +986,7 @@
+   return (bx_gui != NULL);
+ }
+ 
++#include "web.cc"
+ int bx_begin_simulation(int argc, char *argv[])
+ {
+   bx_user_quit = 0;
+@@ -1047,6 +1051,11 @@
+   }
+   else
+ #endif
++#ifdef __EMSCRIPTEN__
++  emscripten_exit_with_live_runtime(); // the page runs the cpu in small steps
++#elif defined(BX_WEB)
++  web_native(); return 0;
++#endif
+   {
+ #if BX_GDBSTUB
+     // If using gdbstub, it will take control and call
+--- a/gui/nogui.cc
++++ b/gui/nogui.cc
+@@ -38,6 +38,8 @@
+   DECLARE_GUI_VIRTUAL_METHODS()
+ };
+ 
++int bx_web_w = 0, bx_web_h = 0, bx_web_dirty = 0; Bit8u *bx_web_fb = 0;
++
+ // declare one instance of the gui object and call macro to insert the
+ // plugin code
+ static bx_nogui_gui_c *theGui = NULL;
+@@ -71,6 +73,7 @@
+ void bx_nogui_gui_c::specific_init(int argc, char **argv, unsigned headerbar_y)
+ {
+   put("NOGUI");
++  host_bpp = 32;
+   UNUSED(argc);
+   UNUSED(argv);
+   UNUSED(headerbar_y);
+@@ -91,6 +94,7 @@
+ 
+ void bx_nogui_gui_c::handle_events(void)
+ {
++  extern void bx_web_events(void); bx_web_events();
+ }
+ 
+ 
+@@ -205,9 +209,7 @@
+ 
+ void bx_nogui_gui_c::graphics_tile_update(Bit8u *tile, unsigned x0, unsigned y0)
+ {
+-  UNUSED(tile);
+-  UNUSED(x0);
+-  UNUSED(y0);
++  bx_web_dirty = 1; bx_web_fb = framebuffer;
+ }
+ 
+ 
+@@ -225,6 +227,7 @@
+ 
+ void bx_nogui_gui_c::dimension_update(unsigned x, unsigned y, unsigned fheight, unsigned fwidth, unsigned bpp)
+ {
++  host_xres = x; host_yres = y; bx_web_w = x; bx_web_h = y; bx_web_fb = framebuffer; bx_web_dirty = 1;
+   guest_textmode = (fheight > 0);
+   guest_xres = x;
+   guest_yres = y;
+--- a/gui/keymap.cc
++++ b/gui/keymap.cc
+@@ -25,6 +25,8 @@
+ //  . Tables look-up should be optimised.
+ //
+ 
++#include <libgen.h>
++#include <string.h>
+ #include "param_names.h"
+ #include "bochs.h"
+ #include "gui.h"
+--- a/gui/siminterface.cc
++++ b/gui/siminterface.cc
+@@ -1343,6 +1343,9 @@
+                         fread(dparam->getptr(), 1, dparam->get_size(), fp2);
+                         fclose(fp2);
+                       }
++#ifdef BX_WEB
++                      else { extern bool web_unpack(const char *name, Bit8u *to, size_t size); web_unpack(devdata, dparam->getptr(), dparam->get_size()); }
++#endif
+                     } else if (!strcmp(ptr, "[")) {
+                       i = 0;
+                       do {
+--- a/iodev/harddrv.cc
++++ b/iodev/harddrv.cc
+@@ -352,6 +352,9 @@
+             BX_INFO(("ata%d-%d: using specified geometry: CHS=%d/%d/%d (sector size=%d)",
+                      channel, device, cyl, heads, spt, sect_size));
+           }
++#ifdef BX_WEB
++          if (disk_size > BX_HD_THIS channels[channel].drives[device].hdimage->hd_size) BX_HD_THIS channels[channel].drives[device].hdimage->hd_size = disk_size; // a short file: the rest is empty
++#endif
+           if (disk_size > BX_HD_THIS channels[channel].drives[device].hdimage->hd_size) {
+             BX_PANIC(("ata%d-%d: specified geometry doesn't fit on disk image", channel, device));
+           } else if (disk_size < BX_HD_THIS channels[channel].drives[device].hdimage->hd_size) {
+--- a/iodev/keyboard.cc
++++ b/iodev/keyboard.cc
+@@ -1428,11 +1428,13 @@
+   if (BX_KEY_THIS s.mouse.enable==0)
+     return;
+ 
++#ifndef BX_WEB
+   // scale down the motion
+   if ((delta_x < -1) || (delta_x > 1))
+     delta_x /= 2;
+   if ((delta_y < -1) || (delta_y > 1))
+     delta_y /= 2;
++#endif
+ 
+   if (!BX_KEY_THIS s.mouse.im_mode) {
+     delta_z = 0;
+--- a/iodev/hdimage/hdimage.cc
++++ b/iodev/hdimage/hdimage.cc
+@@ -681,6 +681,9 @@
+ 
+ ssize_t flat_image_t::read(void* buf, size_t count)
+ {
++#ifdef BX_WEB
++  ssize_t n = ::read(fd, (char*) buf, count); if (n >= 0 && n < (ssize_t)count) { memset((char*)buf + n, 0, count - n); n = count; } return n; // past the end of a short file is empty
++#endif
+   return ::read(fd, (char*) buf, count);
+ }
+ 
+@@ -705,11 +708,17 @@
+ #ifndef BXIMAGE
+ bool flat_image_t::save_state(const char *backup_fname)
+ {
++#ifdef BX_WEB
++  return 1; // the disks are kept apart from the snapshot
++#endif
+   return hdimage_backup_file(fd, backup_fname);
+ }
+ 
+ void flat_image_t::restore_state(const char *backup_fname)
+ {
++#ifdef BX_WEB
++  return;
++#endif
+   close();
+   if (!hdimage_copy_file(backup_fname, pathname)) {
+     BX_PANIC(("Failed to restore image '%s'", pathname));

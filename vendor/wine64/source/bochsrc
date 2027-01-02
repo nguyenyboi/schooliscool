@@ -1,0 +1,19 @@
+megs: 384
+cpu: model=corei5_lynnfield_750, count=1, ips=80000000, reset_on_triple_fault=0
+romimage: file=BIOS-bochs-latest
+vgaromimage: file=VGABIOS-lgpl-latest.bin
+vga: extension=vbe, update_freq=15, realtime=0
+ata0: enabled=1, ioaddr1=0x1f0, ioaddr2=0x3f0, irq=14
+ata0-master: type=disk, path=disk.sq, mode=flat
+ata0-slave: type=disk, path=job.img, mode=flat
+ata1: enabled=1, ioaddr1=0x170, ioaddr2=0x370, irq=15
+ata1-master: type=cdrom, path=boot.iso, status=inserted
+boot: cdrom
+com1: enabled=1, mode=file, dev=serial.txt
+mouse: enabled=1, type=imps2
+clock: sync=none, time0=1767225600
+log: log.txt
+panic: action=report
+error: action=report
+info: action=ignore
+display_library: nogui

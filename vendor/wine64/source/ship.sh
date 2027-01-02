@@ -1,0 +1,1 @@
+V=vendor/wine64; cd $S; python3 mkstate.py $S $V/state.bin; zstd -q -f -T4 -19 --long=27 diskfinal.sq -o $V/disk.bin; zstd -q -f -T4 -17 --long=27 run1/snap/memory.ram -o $V/memory.bin; cp lto/pc.js lto/pc.wasm $V/; ls -l $V | awk '{print $5,$9}'

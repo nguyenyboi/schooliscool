@@ -45,7 +45,7 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/osapps.js` | Apps that only exist in Test OS: Notepad, Paint, Task Manager, Personalize |
 | `js/osdisk.js` | The C: drive of Test OS: folders, added files (IndexedDB), zip files, and the system files that break something when deleted |
 | `js/osfiles.js` | Files and the viewer: right-click menus, adding files from the computer, the recycle bin |
-| `js/osexe.js` | Runs 32-bit Windows programs in a sealed frame (`vendor/wine/`) |
+| `js/osexe.js` | Runs Windows programs in a sealed frame: 32-bit (`vendor/wine/`) and 64-bit (`vendor/wine64/`) |
 | `js/osterm.js`, `js/oscmds.js` | The Terminal, and what every Windows command does (from Microsoft's docs, CC BY 4.0) |
 | `js/osmemz.js` | MEMZ.exe: a harmless pretend version that only draws on the Test OS desktop |
 | `js/looks.js`, `supabase/tags.sql`, `supabase/looks.sql` | Chat profiles: tags and their styles, name colors, pictures, and the card you get by clicking someone |

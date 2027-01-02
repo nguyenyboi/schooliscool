@@ -1,0 +1,2 @@
+cd $S; bash mkroot.sh 2>&1 | tail -3; mkdir -p r/proc r/dev; mount -t proc p r/proc; mount --bind /dev r/dev; cp pfx.sh r/; timeout 150 chroot r /bin/busybox sh /pfx.sh 2>&1 | tail -25 | cut -c1-160; umount r/dev r/proc; rm -f r/pfx.sh r/tmp/a.reg; rm -rf r/tmp/.wine*; du -sh r/wine r; ls r/wine/drive_c/windows/system32 | wc -l
+mksquashfs r disk.sq -noI -noD -noF -noX -b 131072 -noappend -quiet >/dev/null; truncate -s %1032192 disk.sq; (cd ir; find . | busybox cpio -o -H newc 2>/dev/null | gzip -9 > ../initrd.gz); ls -l disk.sq initrd.gz

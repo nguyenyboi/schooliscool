@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Windows program</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#box{height:100%;display:grid;place-items:center}canvas{display:block;outline:0;background:#3a6ea5;cursor:none;touch-action:none}</style>
+<div id="box"><canvas id="canvas" width="800" height="600" tabindex="0"></canvas></div>
+<script>
+// Shows the little 64-bit PC (worker.js) and sends it the mouse and keyboard. js/osexe.js puts this page in a sealed frame (its own origin, so it can't see the site's saves or accounts) and sends it everything it needs.
+const c = document.getElementById('canvas'), x = c.getContext('2d', { alpha: false }), say = (type, more) => parent.postMessage({ exe: type, ...more }, '*'); let w, out = true, buttons = 0;
+const fit = () => { const k = Math.min(innerWidth / c.width, innerHeight / c.height, 3); c.style.width = (c.width * k | 0) + 'px'; c.style.height = (c.height * k | 0) + 'px'; }; addEventListener('resize', fit); fit();
+addEventListener('message', e => {
+  if (e.source !== parent || w || !e.data?.go) return; const go = e.data.go; w = new Worker(URL.createObjectURL(new Blob([go.worker], { type: 'text/javascript' }))); w.onerror = e => say('crash', { text: e.message });
+  w.onmessage = ({ data: d }) => { if (d.exe !== 'draw') return say(d.exe, d); if (c.width !== d.w || c.height !== d.h) { c.width = d.w; c.height = d.h; fit(); } x.putImageData(new ImageData(new Uint8ClampedArray(d.px), d.w, d.h), 0, 0); };
+  w.postMessage({ go }, [go.wasm, go.disk, go.memory, go.state]); c.focus();
+});
+const at = (e, home) => { const r = c.getBoundingClientRect(), lim = (v, m) => Math.max(0, Math.min(m - 1, Math.round(v))); w?.postMessage({ mouse: [lim((e.clientX - r.left) / r.width * c.width, c.width), lim((e.clientY - r.top) / r.height * c.height, c.height), buttons, home] }); };
+c.onpointerenter = () => { out = true; }; c.onpointermove = e => { at(e, out && !buttons); out = false; }; // starting from the corner again on each visit keeps both pointers in the same place
+c.onpointerdown = e => { e.preventDefault(); c.focus(); c.setPointerCapture(e.pointerId); if (out) at(e, true); out = false; buttons = e.pointerType === 'touch' ? 1 : e.buttons & 7; at(e); say('touch'); }; c.onpointerup = c.onpointercancel = e => { buttons = e.pointerType === 'touch' ? 0 : e.buttons & 7; at(e); }; c.addEventListener('wheel', e => { e.preventDefault(); if (e.deltaY) w?.postMessage({ wheel: e.deltaY < 0 ? 1 : -1 }); }, { passive: false }); c.oncontextmenu = e => e.preventDefault();
+const key = up => e => { if (!w || e.isComposing) return; e.preventDefault(); w.postMessage({ key: e.code, up }); }; addEventListener('keydown', key(false)); addEventListener('keyup', key(true)); addEventListener('blur', () => w?.postMessage({ loose: true }));
+say('ready');
+</script>
