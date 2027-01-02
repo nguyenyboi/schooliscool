@@ -1,22 +1,33 @@
-// The apps that only exist in Test OS: Notepad, Paint, Files, Task Manager and Personalize. (Terminal is in js/osterm.js and MEMZ.exe in js/osmemz.js.) Each gets its window (w) and what os.js offers (os).
+// The apps that only exist in Test OS: Notepad, Paint, Task Manager and Personalize. (Files and the viewer are in js/osfiles.js, Windows programs in js/osexe.js, Terminal in js/osterm.js and MEMZ.exe in js/osmemz.js.) Each gets its window (w) and what os.js offers (os).
 // Notes are part of the save, so an account keeps them. Pictures are too big for that and stay on this device.
 import { el, store } from './util.js';
 import { terminal } from './osterm.js';
 import { memz } from './osmemz.js';
+import { blobs, cleanName, HOME, isDir, join, long, real, short } from './osdisk.js';
+import { filesApp, viewer } from './osfiles.js';
+import { exeApp } from './osexe.js';
 
 // ---- files ----
-const KEYS = { note: 'osnotes', pic: 'ospics' };
-const list = kind => { const l = store.get(KEYS[kind], []); return Array.isArray(l) ? l.filter(f => f && typeof f.id === 'string' && typeof f.name === 'string' && typeof f.data === 'string' && (kind === 'note' || /^data:image\/(png|jpeg|webp);base64,/.test(f.data))).map(f => ({ ...f, kind })) : []; };
+const KEYS = { note: 'osnotes', pic: 'ospics', raw: 'osraw' };
+const list = kind => { const l = store.get(KEYS[kind], []); return Array.isArray(l) ? l.filter(f => f && typeof f.id === 'string' && typeof f.name === 'string' && (kind === 'raw' || typeof f.data === 'string') && (kind !== 'pic' || /^data:image\/(png|jpeg|webp);base64,/.test(f.data))).map(f => ({ ...f, kind })) : []; };
 const write = (kind, l) => { try { localStorage.setItem('sic_' + KEYS[kind], JSON.stringify(l.map(({ kind, ...f }) => f))); dispatchEvent(new Event('os-files')); return true; } catch { return false; } };
-const clean = n => String(n).replace(/[\u0000-\u001f\\/:*?"<>|]/g, '').trim().slice(0, 40);
+export const clean = n => String(n).replace(/[\u0000-\u001f\\/:*?"<>|]/g, '').trim().slice(0, 40);
 export const files = {
-  all: () => [...list('note'), ...list('pic')].sort((a, b) => b.at - a.at), get: id => files.all().find(f => f.id === id),
+  all: () => [...list('note'), ...list('pic'), ...list('raw')].sort((a, b) => b.at - a.at), get: id => files.all().find(f => f.id === id),
   make: (kind, name, data) => ({ id: crypto.randomUUID?.() || `${Date.now()}${Math.random()}`, kind, name: files.free(name), data, at: Date.now() }),
   free: name => { const used = files.all().map(f => f.name); let n = name, i = 2; while (used.includes(n)) n = `${name} ${i++}`; return n; },
   save: f => { const l = list(f.kind), i = l.findIndex(x => x.id === f.id); if (i < 0) l.push(f); else l[i] = f; return write(f.kind, l); }, // false when the browser's storage is full
-  drop: ids => { for (const k in KEYS) { const l = list(k), rest = l.filter(f => !ids.includes(f.id)); if (rest.length < l.length) write(k, rest); } },
-  url: f => f.kind === 'pic' ? f.data : URL.createObjectURL(new Blob([f.data], { type: 'text/plain' })),
-  download: f => { const a = el('a', { href: files.url(f), download: /\.\w{1,5}$/.test(f.name) ? f.name : `${f.name}.${f.kind === 'pic' ? (/^data:image\/(\w+)/.exec(f.data)[1]) : 'txt'}` }); a.click(); if (f.kind !== 'pic') setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+  // Adds many at once. items: [name, folder, blob, when]. Says no when the browser has no room.
+  add: async items => {
+    const l = list('raw'), add = [], put = []; if (l.length + items.length > 6000) return false; const used = new Set(files.all().filter(f => !f.bin).map(f => `${files.dir(f)}\\${files.label(f)}`.toLowerCase()));
+    for (const [name, dir, blob, at] of items) { const m = /^(.*?)(\.\w{1,8})?$/s.exec(cleanName(name) || 'File'); let n = m[0], i = 2; while (used.has(`${dir}\\${n}`.toLowerCase())) n = `${m[1]} (${i++})${m[2] || ''}`; used.add(`${dir}\\${n}`.toLowerCase()); const f = { id: crypto.randomUUID?.() || `${Date.now()}${Math.random()}`, name: n, dir: short(dir), size: blob.size, at: at || Date.now() }; add.push(f); put.push([f.id, blob]); }
+    try { await blobs.put(put); } catch { return false; } if (write('raw', [...list('raw'), ...add])) return add.map(f => ({ ...f, kind: 'raw' })); blobs.drop(put.map(x => x[0])).catch(() => {}); return false;
+  },
+  saveAll: l => { let ok = true; for (const k in KEYS) { const some = new Map(l.filter(f => f.kind === k).map(f => [f.id, f])); if (some.size) ok = write(k, list(k).map(f => some.get(f.id) || f)) && ok; } return ok; }, put: async (f, b) => { try { await blobs.put([[f.id, b]]); } catch { return false; } const now = files.get(f.id); return !!now && files.save({ ...now, size: b.size, at: Date.now() }); },
+  label: f => f.kind === 'raw' || /\.\w{1,5}$/.test(f.name) ? f.name : f.name + (f.kind === 'pic' ? '.png' : '.txt'), dir: f => { const d = f.dir && long(f.dir); return d && isDir(d) ? real(d) : join(HOME(), { pic: 'Pictures', raw: 'Downloads' }[f.kind] || 'Documents'); }, size: f => f.kind === 'raw' ? f.size || 0 : f.kind === 'pic' ? f.data.length * .75 | 0 : new Blob([f.data]).size,
+  blob: async f => { if (f.kind === 'note') return new Blob([f.data], { type: 'text/plain' }); if (f.kind === 'pic') return new Blob([Uint8Array.from(atob(f.data.split(',')[1]), c => c.charCodeAt(0))], { type: /^data:([^;]+)/.exec(f.data)[1] }); const b = await blobs.get(f.id).catch(() => null); if (!b) throw Error(`${f.name} is damaged: its contents are gone.`); return b; },
+  drop: ids => { const raws = list('raw').filter(f => ids.includes(f.id)).map(f => f.id); if (raws.length) blobs.drop(raws).catch(() => {}); for (const k in KEYS) { const l = list(k), rest = l.filter(f => !ids.includes(f.id)); if (rest.length < l.length) write(k, rest); } },
+  download: async f => { const a = el('a', { href: URL.createObjectURL(await files.blob(f)), download: f.kind === 'pic' && !/\.\w{1,5}$/.test(f.name) ? `${f.name}.${/^data:image\/(\w+)/.exec(f.data)[1]}` : files.label(f) }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); },
 };
 addEventListener('storage', e => { if (Object.values(KEYS).includes(e.key?.slice(4))) dispatchEvent(new Event('os-files')); });
 export const FULL = 'There\'s no room left in this browser. Delete some pictures in Files.';
@@ -26,15 +37,18 @@ const labelled = (node, name) => { node.setAttribute('aria-label', name); return
 
 // ---- Notepad: saves by itself while you type ----
 function notepad(w, os) {
-  let file = null; const name = labelled(el('input', { type: 'text', maxLength: 40, placeholder: 'Untitled', autocomplete: 'off' }), 'Name of the note'), text = labelled(el('textarea', { maxLength: 40000, placeholder: 'Type something. It saves by itself.' }), 'Note'), said = el('p', { className: 'osaid' }); said.setAttribute('role', 'status');
+  let file = null, turn = 0; const name = labelled(el('input', { type: 'text', maxLength: 100, placeholder: 'Untitled', autocomplete: 'off' }), 'Name of the note'), text = labelled(el('textarea', { maxLength: 40000, placeholder: 'Type something. It saves by itself.' }), 'Note'), said = el('p', { className: 'osaid' }); said.setAttribute('role', 'status');
   const count = () => { const n = text.value.trim() ? text.value.trim().split(/\s+/).length : 0; return `${n} word${n === 1 ? '' : 's'}, ${text.value.length} characters`; };
   const save = later(() => {
+    if (file?.kind === 'raw') { const f = files.get(file.id); if (!f) return; const b = new Blob([text.value]), n = cleanName(name.value) || f.name; file = { ...f, name: n, size: b.size, at: Date.now() }; blobs.put([[f.id, b]]).then(() => { said.textContent = files.save(file) ? `${count()}. Saved.` : FULL; }, () => { said.textContent = FULL; }); return; }
     if (!file && !text.value.trim() && !name.value.trim()) return; file = (file && files.get(file.id)) || file || files.make('note', clean(name.value) || clean(text.value.split('\n')[0]).slice(0, 24) || 'Untitled', '');
     file = { ...file, name: clean(name.value) || file.name, data: text.value, at: Date.now() }; w.file = file.id; said.textContent = files.save(file) ? `${count()}. Saved.` : FULL;
   }, 500);
   text.oninput = name.oninput = () => { said.textContent = count(); save.soon(); };
   text.onkeydown = e => { if (e.key === 'Tab' && !e.shiftKey && !e.altKey) { e.preventDefault(); text.setRangeText('  ', text.selectionStart, text.selectionEnd, 'end'); text.oninput(); } };
-  w.open = id => { save.now(); const f = id && files.get(id); file = f?.kind === 'note' ? f : null; w.file = file?.id; name.value = file?.name || ''; text.value = file?.data || ''; said.textContent = count(); text.focus(); };
+  w.open = id => { save.now(); const mine = ++turn, f = id && files.get(id); text.disabled = false; text.maxLength = f?.kind === 'raw' ? 2e6 : 40000;
+    if (f?.kind === 'raw') { file = null; w.file = f.id; name.value = f.name; text.value = ''; text.disabled = true; files.blob(f).then(b => b.text()).then(t => { if (mine !== turn) return; file = f; text.value = t; text.disabled = false; said.textContent = count(); text.setSelectionRange(0, 0); text.focus(); }, e => { if (mine === turn) said.textContent = e.message; }); return; }
+    file = f?.kind === 'note' ? f : null; w.file = file?.id; name.value = file?.name || ''; text.value = file?.data || ''; said.textContent = count(); text.focus(); };
   w.body.append(el('div', { className: 'otools' }, btn('New', () => w.open()), btn('Open', () => os.openApp('files', { show: 'note' })), name, btn('Download', () => { save.now(); file ? files.download(file) : said.textContent = 'Write something first.'; })), text, said);
   w.flush = save.now; w.first = text; w.open(w.file);
 }
@@ -73,30 +87,6 @@ function paint(w, os) {
   w.flush = save.now; w.open(w.file);
 }
 
-// ---- Files, with a recycle bin ----
-async function shrink(f) { // big photos wouldn't fit in the browser's storage
-  const im = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = el('canvas', { width: Math.max(1, im.width * k | 0), height: Math.max(1, im.height * k | 0) }); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-  const see = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let clear = false; for (let i = 3; i < see.length; i += 4 * 97) if (see[i] < 250) { clear = true; break; } return cv.toDataURL(clear ? 'image/png' : 'image/jpeg', .85);
-}
-function filesApp(w, os) {
-  let where = 'all'; const grid = el('ul', { className: 'ofiles' }), side = el('div', { className: 'oside' }), said = el('p', { className: 'osaid' }), up = el('input', { type: 'file', accept: 'image/*,.txt,.md,text/plain', multiple: true, hidden: true }), empty = btn('Empty the bin', async () => { const l = files.all().filter(f => f.bin); if (l.length && await os.ask('Empty the bin?', `${l.length} file${l.length > 1 ? 's are' : ' is'} deleted for good.`, 'Empty it')) files.drop(l.map(f => f.id)); }); said.setAttribute('role', 'status');
-  const PLACES = { all: 'All files', note: 'Notes', pic: 'Pictures', bin: 'Recycle bin' }, open = f => os.openApp(f.kind === 'pic' ? 'paint' : 'notepad', { file: f.id });
-  const acts = f => f.bin ? [['Put back', () => files.save({ ...f, bin: undefined })], ['Delete for good', async () => { if (await os.ask(`Delete ${f.name}?`, 'It can\'t be brought back.', 'Delete')) files.drop([f.id]); }]] : [['Open', () => open(f)], ['Rename', async () => { const n = await os.ask(`Rename ${f.name}`, '', 'Rename', f.name); if (n && clean(n) && clean(n) !== f.name) files.save({ ...files.get(f.id), name: files.free(clean(n)) }); }], ...(f.kind === 'pic' ? [['Use as wallpaper', () => os.setLook({ wall: `pic:${f.id}` })]] : []), ['Download', () => files.download(f)], ['Move to the bin', () => files.save({ ...f, bin: true })]];
-  const draw = () => {
-    const all = files.all(), here = all.filter(f => where === 'bin' ? f.bin : !f.bin && (where === 'all' || f.kind === where)); empty.hidden = where !== 'bin' || !here.length;
-    side.replaceChildren(...Object.entries(PLACES).map(([k, t]) => { const b = btn(t, () => { where = k; draw(); }); b.setAttribute('aria-pressed', k === where); return b; }));
-    grid.replaceChildren(...here.map(f => {
-      const pic = f.kind === 'pic' ? el('img', { src: f.data, alt: '', loading: 'lazy' }) : el('span', { className: 'opage', textContent: f.data.slice(0, 90) }), more = labelled(btn('⋯', e => { const r = e.currentTarget.getBoundingClientRect(); os.ctx(r.left, r.bottom, acts(f)); }), `Options for ${f.name}`);
-      const b = el('button', { type: 'button', className: 'ofile', onclick: () => f.bin ? os.ctx(...mid(b), acts(f)) : open(f) }, pic, el('span', { textContent: f.name })), li = el('li', {}, b, more); li.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); os.ctx(e.clientX, e.clientY, acts(f)); }; return li;
-    }));
-    said.textContent = here.length ? `${here.length} file${here.length > 1 ? 's' : ''}` : where === 'bin' ? 'The bin is empty.' : 'Nothing here yet. Write a note, draw something, or add a file.';
-  }, mid = b => { const r = b.getBoundingClientRect(); return [r.left + 20, r.top + 40]; };
-  const add = async l => { for (const f of l) try { const pic = f.type.startsWith('image/'); if (!pic && f.size > 40000) { said.textContent = `${f.name} is too long.`; continue; } if (!files.save(files.make(pic ? 'pic' : 'note', clean(f.name.replace(/\.\w+$/, '')) || 'File', pic ? await shrink(f) : await f.text()))) { said.textContent = FULL; return; } } catch { said.textContent = `${f.name} couldn't be opened.`; } };
-  up.onchange = () => { const l = [...up.files]; up.value = ''; add(l); }; w.body.ondragover = e => e.preventDefault(); w.body.ondrop = e => { e.preventDefault(); add([...e.dataTransfer.files]); };
-  w.body.append(el('div', { className: 'otools' }, btn('Add files', () => up.click(), true), btn('New note', () => os.openApp('notepad', { file: '' })), btn('New drawing', () => os.openApp('paint', { file: '' })), empty, up), el('div', { className: 'osplit' }, side, grid), said);
-  w.show = k => { if (PLACES[k]) { where = k; draw(); } }; addEventListener('os-files', draw); w.stop = () => removeEventListener('os-files', draw); draw();
-}
-
 // ---- Task Manager ----
 function manager(w, os) {
   const stats = el('div', { className: 'ostats' }), rows = el('ul', { className: 'oprocs' }), t0 = performance.now(); let frames = 0, last = performance.now(), raf = 0, was = '';
@@ -110,6 +100,11 @@ function manager(w, os) {
   const tick = setInterval(draw, 1000); w.stop = () => { clearInterval(tick); cancelAnimationFrame(raf); }; w.body.append(stats, rows, el('div', { className: 'otools' }, btn('Close everything else', () => { for (const k of [...os.wins.keys()]) if (k !== 'manager') os.close(k); draw(); }))); draw();
 }
 
+export async function shrink(f) { // big photos wouldn't fit in the browser's storage
+  const im = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = el('canvas', { width: Math.max(1, im.width * k | 0), height: Math.max(1, im.height * k | 0) }); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+  const see = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let clear = false; for (let i = 3; i < see.length; i += 4 * 97) if (see[i] < 250) { clear = true; break; } return cv.toDataURL(clear ? 'image/png' : 'image/jpeg', .85);
+}
+
 // ---- Personalize ----
 const ACCENTS = ['#60cdff', '#4f8cff', '#a78bfa', '#ff7eb6', '#ff6b6b', '#ff9f43', '#ffd95a', '#5fd38d', '#2ec4b6'];
 function personalize(w, os) {
@@ -118,7 +113,7 @@ function personalize(w, os) {
     const L = os.look(), top = box.scrollTop, was = [...box.querySelectorAll('button,input')].indexOf(document.activeElement), pics = files.all().filter(f => f.kind === 'pic' && !f.bin);
     const wall = (k, name, css) => { const b = labelled(btn('', () => os.setLook({ wall: k })), `${name} wallpaper`); b.className = 'owallpick'; b.title = name; b.style.background = css; b.setAttribute('aria-pressed', L.wall === k); return b; };
     box.replaceChildren(
-      part('Wallpaper', el('div', { className: 'owalls' }, ...Object.entries(os.WALLS).map(([k, [n, css]]) => wall(k, n, css)), ...pics.map(f => wall(`pic:${f.id}`, f.name, `center/cover url("${f.data}")`))), el('p', { className: 'muted', textContent: 'Your own pictures show up here. Add them in Files, or draw one in Paint.' }), el('div', { className: 'otools' }, btn('Add a picture', () => os.openApp('files', { show: 'pic' })))),
+      part('Wallpaper', el('div', { className: 'owalls' }, ...Object.entries(os.WALLS).map(([k, [n, css]]) => wall(k, n, css)), ...pics.map(f => wall(`pic:${f.id}`, f.name, `center/cover url("${f.data}")`))), el('p', { className: 'muted', textContent: 'Your own pictures show up here. You can also draw one in Paint.' }), el('div', { className: 'otools' }, btn('Add a picture', () => { const i = el('input', { type: 'file', accept: 'image/*', onchange: async () => { try { const f = files.make('pic', clean(i.files[0].name.replace(/\.\w+$/, '')) || 'Picture', await shrink(i.files[0])); if (files.save(f)) os.setLook({ wall: `pic:${f.id}` }); else os.ask('No room', FULL, 'OK'); } catch { os.ask('That picture couldn\'t be opened', '', 'OK'); } } }); i.click(); }))),
       part('Colors', el('div', { className: 'otools' }, ...ACCENTS.map(k => { const b = labelled(btn('', () => os.setLook({ accent: k })), `Accent color ${k}`); b.className = 'oink'; b.style.background = k; b.setAttribute('aria-pressed', L.accent === k); return b; }), labelled(el('input', { type: 'color', value: L.accent, onchange: e => os.setLook({ accent: e.target.value }) }), 'Any accent color')), flip('dark', 'Dark mode'), flip('glass', 'See-through taskbar and menus', 'Turn this off if the desktop feels slow.')),
       part('Taskbar', flip('left', 'Start button on the left'), flip('secs', 'Show seconds on the clock')), part('Apps', flip('again', 'Open my apps again next time', 'Test OS starts with the windows you had open.'), el('div', { className: 'otools' }, btn('Put the icons back in order', os.tidy))),
       part('Shortcuts', el('dl', { className: 'okeys' }, ...os.KEYS.flatMap(([k, t]) => [el('dt', { textContent: k }), el('dd', { textContent: t })])))); box.scrollTop = top; if (was >= 0) box.querySelectorAll('button,input')[was]?.focus({ preventScroll: true });
@@ -128,6 +123,7 @@ function personalize(w, os) {
 
 // Name, picture, colors, what builds it, and the size its window starts with.
 export const EXTRA = {
-  notepad: ['Notepad', '📝', '#e8f4ff,#6aa9e0', notepad, 640, 480], paint: ['Paint', '🎨', '#fff1d6,#e58ac0', paint, 940, 680], files: ['Files', '📁', '#fff0b0,#e9b23c', filesApp, 780, 520],
+  notepad: ['Notepad', '📝', '#e8f4ff,#6aa9e0', notepad, 640, 480], paint: ['Paint', '🎨', '#fff1d6,#e58ac0', paint, 940, 680], files: ['Files', '📁', '#fff0b0,#e9b23c', filesApp, 860, 560],
   terminal: ['Terminal', '⌨️', '#4a5268,#171b26', terminal, 860, 520], manager: ['Task Manager', '📊', '#c9f0ff,#3e8fb8', manager, 560, 480], personalize: ['Personalize', '🖌️', '#ffd3ec,#9a6be0', personalize, 720, 600], memz: ['MEMZ.exe', '👾', '#3a3f4b,#0b0c10', memz, 560, 560],
+  viewer: Object.assign(['Viewer', '🖼️', '#d6f5ff,#5f8fe0', viewer, 820, 600], { hidden: true }), exe: Object.assign(['Windows program', '🪟', '#bfe3ff,#3f7fd0', exeApp, 820, 680], { hidden: true }), // only opened by files
 };

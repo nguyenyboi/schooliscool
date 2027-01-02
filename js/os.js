@@ -4,9 +4,12 @@ import { $, el, store, calm } from './util.js';
 import { gameNames } from './arcade.js';
 import { LINKS } from './links.js';
 import { EXTRA, files } from './osapps.js';
+import { addDir, appPath, gone, HOME, join } from './osdisk.js';
+import { dropOn, folderMenu, inside as folder, menuFor, openFile, openItem, signFor } from './osfiles.js';
 
 const APPS = { main: ['Main', '🏠', '#7cc4ff,#2f6fe0'], games: ['Games', '🎮', '#ffe08a,#f09a2a'], browser: ['Browser', '🌐', '#7ff0d2,#1583d8'], tools: ['Tools', '🧮', '#a7d8ff,#3b7bd6'], proxies: ['Proxies', '🛰️', '#ffc79b,#e0672f'], ai: ['AI', '🤖', '#aef3c0,#2a9d6a'], chat: ['Chat', '💬', '#ffb9cb,#d94f83'], settings: ['Settings', '⚙️', '#d9c9ff,#7a5cd0'], ...EXTRA }; // the ones in EXTRA are built in js/osapps.js
-const icon = k => { const i = el('i', { className: 'oicon', textContent: APPS[k][1] }); i.style.background = `linear-gradient(145deg,${APPS[k][2]})`; i.setAttribute('aria-hidden', 'true'); return i; };
+const left = k => gone.part(k); // is that system file deleted?
+const icon = k => { if (left('icons')) return el('i', { className: 'oicon noicon' }); const i = el('i', { className: 'oicon', textContent: APPS[k][1] }); i.style.background = `linear-gradient(145deg,${APPS[k][2]})`; i.setAttribute('aria-hidden', 'true'); return i; };
 const btn = (className, label, onclick, ...kids) => { const b = el('button', { type: 'button', className, title: label, onclick }, ...kids); b.setAttribute('aria-label', label); return b; };
 const DRAW = { min: 'M2 6h8', max: 'M2.500 2.500h7v7h-7z', back: 'M2 4h6v6H2zM4 4V2h6v6H8', close: 'M2.500 2.500l7 7M9.500 2.500l-7 7' };
 const svg = k => { const s = el('span', { className: 'osvg' }); s.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${DRAW[k]}" fill="none" stroke="currentColor"/></svg>`; return s; };
@@ -30,11 +33,11 @@ const look = () => { const L = { ...BASE, ...store.get('os', {}) }; if (!/^#[0-9
 const setLook = change => { store.set('os', { ...look(), ...change }); dress(); };
 const spots = change => { const d = store.get('osdesk', {}); if (change) store.set('osdesk', { ...d, ...change }); return d; };
 function dress() {
-  if (!root) return; const L = look(), w = root.querySelector('.owall'), pic = L.wall.startsWith?.('pic:') && files.get(L.wall.slice(4)), back = pic ? `center/cover no-repeat url("${pic.data}")` : (WALLS[L.wall] || WALLS.bloom)[1];
+  if (!root) return; const L = look(), w = root.querySelector('.owall'), pic = L.wall.startsWith?.('pic:') && files.get(L.wall.slice(4)), back = left('wall') ? '#000' : pic ? `center/cover no-repeat url("${pic.data}")` : (WALLS[L.wall] || WALLS.bloom)[1];
   if (w.dataset.back !== back.slice(0, 200) + back.length) { w.dataset.back = back.slice(0, 200) + back.length; w.style.background = back; if (!still()) w.animate({ opacity: [.2, 1] }, { duration: 450, easing: 'ease-out' }); } w.classList.toggle('moves', L.wall === 'aurora');
   root.classList.toggle('light', !L.dark); root.classList.toggle('flat', !L.glass); root.classList.toggle('left', L.left); root.style.setProperty('--accent', L.accent);
   const [a, b, c] = [1, 3, 5].map(i => parseInt(L.accent.slice(i, i + 2), 16)); root.style.setProperty('--on', a * .299 + b * .587 + c * .114 > 130 ? '#10211c' : '#fff');
-  root.querySelector('.odim').style.opacity = L.dim / 100; root.querySelector('.onight').hidden = !L.night; tick(); pins(); dispatchEvent(new Event('os-look'));
+  root.querySelector('.odim').style.opacity = L.dim / 100; root.querySelector('.onight').hidden = !L.night; tick(); pins(); for (const k of ['gfx', 'color', 'font', 'cursor', 'explorer']) root.classList.toggle(`no-${k}`, left(k)); dispatchEvent(new Event('os-look'));
 }
 
 // ---- menus that pop up ---- (one at a time)
@@ -50,14 +53,18 @@ function ctx(x, y, items) {
   box.onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const b = [...box.querySelectorAll('button')]; b[(b.indexOf(document.activeElement) + d + b.length) % b.length].focus(); };
   pop('ctx', null, box, false); box.style.left = `${Math.max(4, Math.min(x, innerWidth - box.offsetWidth - 6))}px`; box.style.top = `${y + box.offsetHeight > innerHeight - 6 ? Math.max(4, y - box.offsetHeight) : y}px`;
 }
+// A small message in the corner. say() changes it and end() lets it go away.
+function toast(text) { let box = root?.querySelector('.otoasts'); if (root && !box) { box = el('div', { className: 'otoasts' }); box.setAttribute('role', 'status'); root.append(box); } const t = el('p', { textContent: text }); box?.append(t); return { say: v => { t.textContent = v; }, end: (v, bad) => { t.textContent = v; t.classList.toggle('bad', !!bad); setTimeout(() => t.remove(), bad ? 6000 : 3000); } }; }
+// The "do you want to allow this" question for anything that needs an administrator.
+async function uac(what, note) { const go = ask('Do you want to allow this?', `${what}\n${note}`, 'Yes'); root.querySelector('dialog.sure:last-of-type')?.classList.add('uac'); return !!await go; }
 // Asks yes or no, or for a line of text when "was" is given. Resolves with true or the text, or null.
 const ask = (head, text, go, was) => new Promise(done => {
-  let out = null; const d = el('dialog', { className: 'sure' }), i = was === undefined ? null : el('input', { type: 'text', maxLength: 40, value: was, required: true }); i?.setAttribute('aria-label', head);
+  let out = null; const d = el('dialog', { className: 'sure' }), i = was === undefined ? null : el('input', { type: 'text', maxLength: 100, value: was, required: true }); i?.setAttribute('aria-label', head);
   d.append(el('form', { onsubmit: e => { e.preventDefault(); out = i ? i.value : true; d.close(); } }, el('h2', { textContent: head }), ...(text ? [el('p', { textContent: text })] : []), ...(i ? [i] : []), el('div', { className: 'bar' }, el('button', { type: 'button', className: 'btn', textContent: 'Cancel', onclick: () => d.close() }), el('button', { className: 'btn main', textContent: go })))); d.onclose = () => { d.remove(); done(out); }; root.append(d); d.showModal(); i?.select();
 });
 
 // ---- movement ---- (only transforms and opacity, so the pages in the windows aren't laid out again on every frame)
-const still = () => calm.matches || !prefs.motion, OUT = 'cubic-bezier(.16,1,.3,1)', IN = 'cubic-bezier(.5,0,.75,.2)';
+const still = () => left('motion') || calm.matches || !prefs.motion, OUT = 'cubic-bezier(.16,1,.3,1)', IN = 'cubic-bezier(.5,0,.75,.2)';
 function anim(w, frames, duration, easing, done) {
   w.anim?.cancel(); w.anim = null; if (still()) return done?.();
   const a = w.anim = w.box.animate(frames, { duration, easing, fill: 'both' }); a.onfinish = () => { if (w.anim !== a) return; done?.(); a.cancel(); w.anim = null; };
@@ -88,6 +95,8 @@ function focus(w) {
 }
 const next = () => focus([...wins.values()].filter(w => !w.min).sort((a, b) => b.box.style.zIndex - a.box.style.zIndex)[0]);
 const inside = w => { try { return w.app !== 'browser' && w.frame?.contentWindow?.document ? w.frame.contentWindow : null; } catch { return null; } };
+// A missing font, pointer or graphics file shows inside the apps too.
+const mark = w => { const d = inside(w)?.document; if (!d?.head) return; let s = d.getElementById('oslost'); if (!s) d.head.append(s = Object.assign(d.createElement('style'), { id: 'oslost' })); s.textContent = (left('font') ? '*{font-family:"Courier New",monospace!important}' : '') + (left('cursor') ? '*{cursor:none!important}' : '') + (left('gfx') ? '*{border-radius:0!important;box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important}' : ''); };
 const tell = (w, type, detail) => { const f = inside(w); if (f) f.dispatchEvent(new f.CustomEvent(type, { detail })); };
 function minimize(w) { tell(w, 'sic', { type: 'pause' }); w.min = true; anim(w, [REST, docked(w)], 260, IN, () => { w.box.hidden = true; }); next(); }
 function close(w) { w.flush?.(); w.stop?.(); keepSize(w); wins.delete(w.app); w.box.inert = true; w.box.style.pointerEvents = 'none'; anim(w, [REST, { opacity: 0, transform: 'scale(.9)' }], 170, 'ease-in', () => w.box.remove()); next(); pins(); }
@@ -99,24 +108,25 @@ const loose = w => { if (w.free) Object.assign(w, w.free); w.free = null; }; // 
 const settle = (w, v) => { w.max = v === 'full'; if (w.max) return; w.free ||= { x: w.x, y: w.y, w: w.w, h: w.h }; Object.assign(w, area(v)); };
 const snapTo = (w, v) => { if (small()) return; glide(w, () => { settle(w, v); place(w); }); };
 const keepSize = w => { const { x, y, w: W, h } = w.free || w; if (root && !small()) spots({ size: { ...spots().size, [w.app]: { x, y, w: W, h, max: w.max } } }); };
-const packed = () => [...wins.values()].sort((a, b) => a.box.style.zIndex - b.box.style.zIndex).map(w => ({ app: w.app, x: w.x, y: w.y, w: w.w, h: w.h, max: w.max, minned: w.min, free: w.free, url: w.keep?.(), file: w.file }));
+const packed = () => [...wins.values()].filter(w => w.app !== 'exe').sort((a, b) => a.box.style.zIndex - b.box.style.zIndex).map(w => ({ app: w.app, x: w.x, y: w.y, w: w.w, h: w.h, max: w.max, minned: w.min, free: w.free, url: w.keep?.(), file: w.file }));
 let saving = 0; const remember = () => { clearTimeout(saving); saving = setTimeout(() => { if (root) spots({ open: look().again ? packed() : [] }); }, 400); };
 function layouts(w) { // the little pictures under the maximize button
   if (small() || !wins.has(w.app) || popped?.name === 'layouts') return; const box = el('div', { className: 'olays' }, ...[['left', 'right'], ['big', 'side'], ['tl', 'tr', 'bl', 'br']].map(set => el('div', { className: 'olay' }, ...set.map(v => { const b = btn('', { left: 'Left half', right: 'Right half', big: 'Left two thirds', side: 'Right third', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' }[v], () => { unpop(); focus(w); snapTo(w, v); }), z = ZONES[v]; b.style.cssText = `left:${z[0] * 100}%;top:${z[1] * 100}%;width:${z[2] * 100}%;height:${z[3] * 100}%`; return b; }))));
   const r = w.maxb.getBoundingClientRect(); pop('layouts', null, box, false); box.style.left = `${Math.max(6, Math.min(innerWidth - box.offsetWidth - 6, r.left + r.width / 2 - box.offsetWidth / 2))}px`; box.style.top = `${r.bottom + 4}px`; box.onpointerleave = () => setTimeout(() => { if (popped?.box === box && !box.matches(':hover')) unpop(); }, 250);
 }
 
-export function openApp(app, { game, at, file, show } = {}) {
-  if (!root || !APPS[app]) return; const had = wins.get(app);
+export function openApp(app, { game, at, file, show, admin } = {}) {
+  if (!root || !APPS[app]) return; if (!APPS[app].hidden && gone.has(appPath(OS, app))) return void toast('').end(`${APPS[app][0]} was deleted. Put it back from the recycle bin.`, true); if (app === 'browser' && left('net')) return void toast('').end('No internet: the network driver is missing.', true);
+  const had = wins.get(app); if (had && admin && !had.admin) { close(had); return openApp(app, { game, at, file, show, admin }); }
   if (had) { focus(had); if (game) inside(had)?.sicPlay?.(game); if (file !== undefined) had.open?.(file); if (show) had.show?.(show); return keyboard(had); }
-  const n = wins.size % 6, [, , , make, dw = 1000, dh = 700] = APPS[app], was = spots().size?.[app], w = { app, file, w: Math.min(dw, innerWidth * (make ? .9 : .74)), h: Math.min(dh, (innerHeight - BAR) * .84), max: false, min: false, ...(was && [was.x, was.y, was.w, was.h].every(Number.isFinite) ? was : {}), ...at }; w.x ??= (innerWidth - w.w) / 2 - 60 + n * 28; w.y ??= Math.max(0, Math.min(innerHeight - BAR - w.h - 4, (innerHeight - BAR - w.h) / 2 - 40 + n * 28));
-  const name = APPS[app][0], bar = el('div', { className: 'otitle' }), grip = el('div', { className: 'ogrip' });
+  const n = wins.size % 6, [, , , make, dw = 1000, dh = 700] = APPS[app], was = spots().size?.[app], w = { app, file, admin: !!admin, w: Math.min(dw, innerWidth * (make ? .9 : .74)), h: Math.min(dh, (innerHeight - BAR) * .84), max: false, min: false, ...(was && [was.x, was.y, was.w, was.h].every(Number.isFinite) ? was : {}), ...at }; w.x ??= (innerWidth - w.w) / 2 - 60 + n * 28; w.y ??= Math.max(0, Math.min(innerHeight - BAR - w.h - 4, (innerHeight - BAR - w.h) / 2 - 40 + n * 28));
+  const name = APPS[app][0], head = el('span', { textContent: admin ? `Administrator: ${name}` : name }), bar = el('div', { className: 'otitle' }), grip = el('div', { className: 'ogrip' });
   w.maxb = btn('octl', 'Maximize or restore', () => { unpop(); toggle(w); }); let wait = 0; w.maxb.onpointerenter = e => { if (e.pointerType === 'mouse') wait = setTimeout(() => layouts(w), 500); }; w.maxb.onpointerleave = w.maxb.onpointerdown = () => clearTimeout(wait); w.box = el('section', { className: 'owin' }); w.box.setAttribute('aria-label', name);
-  bar.append(icon(app), el('span', { textContent: name }), btn('octl', 'Minimize', () => minimize(w), svg('min')), w.maxb, btn('octl oclose', 'Close', () => close(w), svg('close')));
+  w.title = t => { head.textContent = t; }; bar.append(icon(app), head, btn('octl', 'Minimize', () => minimize(w), svg('min')), w.maxb, btn('octl oclose', 'Close', () => close(w), svg('close')));
   w.box.append(bar); if (!make) w.frame = el('iframe', { title: name, allow: 'fullscreen; autoplay; clipboard-write; gamepad', allowFullscreen: true });
   if (make) { w.body = el('div', { className: 'obody' }); w.box.append(w.body); make(w, OS); if (show) w.show?.(show); } else if (app === 'browser') browser(w); else {
     w.frame.src = `index.html?app=${app}${game ? `&game=${encodeURIComponent(game)}` : ''}#/${app}`; w.box.append(w.frame);
-    w.frame.onload = () => { const f = inside(w); f?.addEventListener('pointerdown', () => { if (front !== w || opened() || popped) focus(w); }, true); f?.addEventListener('keydown', keys, true); keyboard(w); };
+    w.frame.onload = () => { mark(w); const f = inside(w); f?.addEventListener('pointerdown', () => { if (front !== w || opened() || popped) focus(w); }, true); f?.addEventListener('keydown', keys, true); keyboard(w); };
   }
   w.box.append(grip); w.box.addEventListener('pointerdown', () => { if (front !== w || overview) focus(w); });
   bar.oncontextmenu = e => { e.preventDefault(); ctx(e.clientX, e.clientY, [[w.max ? 'Restore' : 'Maximize', () => toggle(w)], ['Minimize', () => minimize(w)], null, ['Left half', () => snapTo(w, 'left')], ['Right half', () => snapTo(w, 'right')], null, ['Close', () => close(w)]]); };
@@ -191,32 +201,33 @@ function browser(w) {
 // ---- start menu, taskbar, desktop ----
 let shut = 0;
 const menu = v => {
-  if (v ? opened() : start.hidden || shut) return; clearTimeout(shut); shut = 0; $('ostart').setAttribute('aria-expanded', v); start.classList.toggle('shut', !v);
+  if (v && (left('start') || left('explorer'))) return left('explorer') || toast('').end('startmenu.exe is missing.', true); if (v ? opened() : start.hidden || shut) return; clearTimeout(shut); shut = 0; $('ostart').setAttribute('aria-expanded', v); start.classList.toggle('shut', !v);
   if (v) { start.hidden = false; const q = start.querySelector('input'); q.value = ''; fill(''); q.focus(); } else if (still()) start.hidden = true; else shut = setTimeout(() => { shut = 0; start.hidden = true; }, 190);
 };
 const opened = () => !start.hidden && !shut;
+const apps = () => Object.keys(APPS).filter(k => !APPS[k].hidden && !gone.has(appPath(OS, k))), games = () => gameNames().filter(g => !gone.has(`C:\\Program Files\\Games\\${g}.exe`)); // what's still installed
 const run = (k, o) => { menu(false); openApp(k, o); };
 function fill(q) {
-  q = q.trim().toLowerCase(); const list = start.querySelector('.olist'), games = gameNames(), row = (k, t, note, o) => btn('orow', t, () => run(k, o), icon(k), el('span', {}, t, el('small', { textContent: note })));
-  const grid = el('div', { className: 'ogrid' }, ...Object.keys(APPS).map(k => { const b = btn('otile', APPS[k][0], () => run(k), icon(k), el('span', { textContent: APPS[k][0] })); b.oncontextmenu = e => { e.preventDefault(); ctx(e.clientX, e.clientY, appMenu(k)); }; return b; }));
-  if (!q) { const recent = store.get('recent', []).filter(n => games.includes(n)).slice(0, 6); return list.replaceChildren(el('h2', { textContent: 'Apps' }), grid, el('h2', { textContent: 'Recommended' }), el('div', { className: 'orows' }, ...(recent.length ? recent : games.slice(0, 6)).map(n => row('games', n, recent.length ? 'Played recently' : 'Game', { game: n })))); }
-  const found = [...Object.keys(APPS).filter(k => APPS[k][0].toLowerCase().includes(q)).map(k => row(k, APPS[k][0], 'App')), ...files.all().filter(f => !f.bin && f.name.toLowerCase().includes(q)).slice(0, 6).map(f => row(f.kind === 'pic' ? 'paint' : 'notepad', f.name, f.kind === 'pic' ? 'Picture' : 'Note', { file: f.id })), ...games.filter(n => n.toLowerCase().includes(q)).slice(0, 14).map(n => row('games', n, 'Game', { game: n }))];
+  q = q.trim().toLowerCase(); const list = start.querySelector('.olist'), all = games(), row = (k, t, note, o) => btn('orow', t, () => run(k, o), icon(k), el('span', {}, t, el('small', { textContent: note })));
+  const grid = el('div', { className: 'ogrid' }, ...apps().map(k => { const b = btn('otile', APPS[k][0], () => run(k), icon(k), el('span', { textContent: APPS[k][0] })); b.oncontextmenu = e => { e.preventDefault(); ctx(e.clientX, e.clientY, appMenu(k)); }; return b; }));
+  if (!q) { const recent = store.get('recent', []).filter(n => all.includes(n)).slice(0, 6); return list.replaceChildren(el('h2', { textContent: 'Apps' }), grid, el('h2', { textContent: 'Recommended' }), el('div', { className: 'orows' }, ...(recent.length ? recent : all.slice(0, 6)).map(n => row('games', n, recent.length ? 'Played recently' : 'Game', { game: n })))); }
+  const found = [...apps().filter(k => APPS[k][0].toLowerCase().includes(q)).map(k => row(k, APPS[k][0], 'App')), ...files.all().filter(f => !f.bin && f.name.toLowerCase().includes(q)).slice(0, 6).map(f => btn('orow', f.name, () => { menu(false); openFile(OS, f); }, signFor(OS, { f }), el('span', {}, files.label(f), el('small', { textContent: f.kind === 'pic' ? 'Picture' : f.kind === 'note' ? 'Note' : 'File' })))), ...all.filter(n => n.toLowerCase().includes(q)).slice(0, 14).map(n => row('games', n, 'Game', { game: n }))];
   list.replaceChildren(found.length ? el('div', { className: 'orows' }, ...found) : el('p', { textContent: 'Nothing found.' }));
 }
 function tasks() {
   for (const b of dock.querySelectorAll('[data-app]')) { const w = wins.get(b.dataset.app); b.classList.toggle('on', !!w); b.classList.toggle('front', !!w && w === front); }
 }
-const appMenu = k => { const w = wins.get(k), P = look().pins; return [...(w ? [] : [['Open', () => openApp(k)]]), P.includes(k) ? ['Unpin from taskbar', () => setLook({ pins: P.filter(x => x !== k) })] : ['Pin to taskbar', () => setLook({ pins: [...P, k] })], ...(w ? [null, [w.min ? 'Show' : 'Minimize', () => w.min ? focus(w) : minimize(w)], ['Close', () => close(w)]] : [])]; };
+const appMenu = k => { const w = wins.get(k), P = look().pins; if (APPS[k].hidden) return [[w?.min ? 'Show' : 'Minimize', () => w && (w.min ? focus(w) : minimize(w))], ['Close', () => w && close(w)]]; return menuFor(OS, { name: APPS[k][0], path: appPath(OS, k), app: k, more: [P.includes(k) ? ['Unpin from taskbar', () => setLook({ pins: P.filter(x => x !== k) })] : ['Pin to taskbar', () => setLook({ pins: [...P, k] })], ...(w ? [[w.min ? 'Show' : 'Minimize', () => w.min ? focus(w) : minimize(w)], ['Close', () => close(w)]] : []), null] }, w); };
 // The taskbar: what's pinned, then anything else that's open.
 function pins() {
-  if (!root) return; const want = [...new Set([...look().pins, ...wins.keys()])], have = [...dock.querySelectorAll('[data-app]')]; if (have.map(b => b.dataset.app).join() !== want.join()) {
+  if (!root) return; const want = [...new Set([...look().pins.filter(k => !gone.has(appPath(OS, k))), ...wins.keys()])], have = [...dock.querySelectorAll('[data-app]')]; if (have.map(b => b.dataset.app).join() !== want.join()) {
     const old = Object.fromEntries(have.map(b => [b.dataset.app, [b, b.offsetLeft]])); have.forEach(b => b.remove());
     for (const k of want) dock.append(old[k]?.[0] || (() => { const b = btn('otask', APPS[k][0], () => { const w = wins.get(k); if (w && w === front && !overview) minimize(w); else openApp(k); }, icon(k)); b.dataset.app = k; b.oncontextmenu = e => { e.preventDefault(); ctx(e.clientX, innerHeight - BAR - 6, appMenu(k)); }; if (!still()) b.animate({ opacity: [0, 1], scale: [.5, 1] }, { duration: 260, easing: OUT }); return b; })());
     if (!still()) for (const k of want) if (old[k]) { const d = old[k][1] - old[k][0].offsetLeft; if (d) old[k][0].animate({ transform: [`translateX(${d}px)`, 'none'] }, { duration: 260, easing: OUT }); }
   } tasks();
 }
 let power = null; // the battery, where the browser tells
-const tick = () => { if (!root) return; const d = new Date(); time.replaceChildren(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(look().secs ? { second: '2-digit' } : {}) }), el('br'), d.toLocaleDateString()); quick.textContent = `${navigator.onLine ? '📶' : '✈️'}${power ? ` ${power.charging ? '🔌' : '🔋'} ${Math.round(power.level * 100)}%` : ' ⚙'}`; };
+const tick = () => { if (!root) return; const d = new Date(); if (left('clock')) return time.replaceChildren('--:--', el('br'), '--/--/----'); time.replaceChildren(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(look().secs ? { second: '2-digit' } : {}) }), el('br'), d.toLocaleDateString()); quick.textContent = `${left('net') ? '🚫' : navigator.onLine ? '📶' : '✈️'}${power ? ` ${power.charging ? '🔌' : '🔋'} ${Math.round(power.level * 100)}%` : ' ⚙'}`; };
 
 // ---- quick settings and the calendar ----
 function quicks(by) {
@@ -262,7 +273,7 @@ const bareDesk = () => { if (overview) leaveView(); const open = [...wins.values
 
 const KEYS = [['Ctrl + K', 'Start menu and search'], ['Alt + Shift + ← or →', 'Fill half of the screen'], ['Alt + Shift + ↑ or ↓', 'Maximize, or shrink and minimize'], ['Alt + Shift + Tab key ( ` )', 'Next window'], ['Alt + Shift + A', 'See all windows'], ['Alt + Shift + D', 'Show the desktop'], ['Alt + Shift + X', 'Close the window'], ['Alt + Shift + L', 'Lock']]; KEYS[3][0] = 'Alt + Shift + `';
 const keys = e => {
-  if (!root || document.querySelector('dialog[open]') || root.querySelector('.olock') || document.getElementById('world')) return; const own = e.view === window, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if (!root || document.querySelector('dialog[open]') || root.querySelector('.olock,.obsod,.orecover') || document.getElementById('world')) return; const own = e.view === window, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' || own && e.key === '/' && !e.target.closest?.('input,textarea,select')) { stop(); if (!own) window.focus(); return menu(!opened()); }
   if (e.key === 'Escape' && own) { if (popped) { stop(); const by = popped.by; unpop(); return by?.focus(); } if (opened()) { menu(false); return $('ostart').focus(); } if (overview) return leaveView(); }
   if (e.altKey && e.shiftKey) {
@@ -291,8 +302,29 @@ function shortcut(k, name, sign, run, more) {
   };
   b.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); ctx(e.clientX, e.clientY, more()); }; return b;
 }
+// The icons: every app that's installed, the recycle bin, and what's in the Desktop folder.
+let shownDesk = '';
+function fillDesk() {
+  if (!root) return; const at = join(HOME(), 'Desktop'), { d, fs } = folder(at, OS), own = [...d.map(n => ({ dir: true, name: n, path: join(at, n) })), ...fs.filter(x => x.f)], key = JSON.stringify([left('icons'), apps(), own.map(x => [x.name, x.f?.id, x.f?.at])]), box = desk.querySelector('.oicons'); if (key === shownDesk && box.children.length) return; shownDesk = key;
+  const bin = icon('files'); if (!left('icons')) { bin.textContent = '🗑️'; bin.style.background = 'linear-gradient(145deg,#eef2f7,#9fb0c6)'; }
+  box.replaceChildren(...apps().map(k => shortcut(k, APPS[k][0], icon(k), () => openApp(k), () => appMenu(k))), shortcut('bin', 'Recycle bin', bin, () => openApp('files', { show: 'bin' }), () => [['Open', () => openApp('files', { show: 'bin' })]]), ...own.map(x => shortcut(x.f ? x.f.id : x.path, x.name, signFor(OS, x), () => openItem(OS, x), () => menuFor(OS, x)))); icons();
+}
+// Something in the system was deleted or put back.
+let lost = new Set();
+function changed() {
+  if (!root) return; if (left('kernel')) return crash(); const now = new Set(Object.keys(gone.all())), game = p => p.startsWith('c:\\program files\\games\\'); if ([...now, ...lost].some(p => game(p) && now.has(p) !== lost.has(p)) && wins.has('games')) { const f = wins.get('games').frame; f.src = f.src; } lost = now;
+  for (const k of Object.keys(APPS)) if (!APPS[k].hidden && gone.has(appPath(OS, k)) && wins.has(k)) close(wins.get(k)); dress(); for (const w of wins.values()) mark(w); shownDesk = ''; fillDesk(); for (const b of dock.querySelectorAll('[data-app] .oicon')) b.replaceWith(icon(b.parentNode.dataset.app)); menu(false); root.querySelector('.omissing')?.remove();
+  if (left('explorer')) root.append(el('div', { className: 'omissing' }, el('p', { textContent: 'explorer.exe is missing, so there\'s no taskbar.' }), btn('btn main', 'Repair', repair, 'Repair')));
+}
+const repair = () => { gone.repair(); toast('').end('Repaired. Every system file and app is back.'); };
+// The blue screen, then the repair screen. Test OS only starts again once it's repaired.
+function crash() { if (root.querySelector('.obsod')) return; unpop(); for (const d of root.querySelectorAll('dialog')) d.close(); flush(); const n = el('b', { textContent: '0% complete' }), box = el('div', { className: 'obsod' }, el('h1', { textContent: ':(' }), el('p', { textContent: 'Your device ran into a problem because you deleted kernel.sys. We\'re just collecting some info, and then we\'ll restart for you.' }), n, el('p', { textContent: 'Stop code: KERNEL_MISSING' })); root.append(box); let v = 0; const t = setInterval(() => { v = Math.min(100, v + 7 + Math.random() * 14 | 0); n.textContent = `${v}% complete`; if (v < 100) return; clearInterval(t); setTimeout(() => { if (root?.contains(box)) { box.remove(); broken(); } }, 500); }, 250); }
+function broken() {
+  if (root.querySelector('.orecover')) return; const why = left('kernel') ? 'kernel.sys' : 'boot.mgr', box = el('div', { className: 'orecover' }, el('h1', { textContent: 'Test OS didn\'t start' }), el('p', { textContent: `${why} is missing. Your own files are safe.` }), el('div', { className: 'otools' }, btn('btn main', 'Repair Test OS', () => { gone.repair(); OS.restart(); }, 'Repair Test OS'), btn('btn', 'Leave Test OS', () => stopOS(), 'Leave Test OS')));
+  for (const c of root.children) c.inert = true; root.append(box); box.querySelector('button').focus();
+}
 // What the apps in js/osapps.js can use.
-const OS = { APPS, WALLS, KEYS, wins, icon, look, setLook, openApp: (...a) => openApp(...a), close: k => { const w = wins.get(k); if (w) close(w); }, hide: k => { const w = wins.get(k); if (w) minimize(w); }, ctx, ask, lock, leave: () => stopOS(), restart: () => { const again = onexit; onexit = null; stopOS(); setTimeout(() => startOS({ exit: again }), 350); }, games: gameNames, front: () => front, since: () => began, tidy: () => { spots({ icons: {} }); icons(); } };
+const OS = { APPS, WALLS, KEYS, wins, icon, look, setLook, openApp: (...a) => openApp(...a), close: k => { const w = wins.get(k); if (w) close(w); }, hide: k => { const w = wins.get(k); if (w) minimize(w); }, ctx, ask, uac, toast, addDir, lock, leave: () => stopOS(), restart: () => { const again = onexit; onexit = null; stopOS(); setTimeout(() => startOS({ exit: again }), 350); }, games, front: () => front, since: () => began, tidy: () => { spots({ icons: {} }); icons(); } };
 const flush = () => { for (const w of wins.values()) w.flush?.(); };
 // Clicking in a frame doesn't reach this page, so it's noticed by where the keyboard went.
 const watch = () => { const f = document.activeElement; if (f === active) return; active = f; if (f?.tagName === 'IFRAME') for (const w of wins.values()) if (w.frame === f && !w.min) focus(w); };
@@ -314,21 +346,21 @@ export function startOS({ exit, windows } = {}) {
   dock.append(go, btn('otask', 'See all windows', viewAll, el('i', { className: 'oboth' })));
   start.append(el('input', { type: 'search', placeholder: 'Search for apps, files and games', autocomplete: 'off', oninput: e => fill(e.target.value), onkeydown: e => { if (e.key === 'Enter') start.querySelector('.orow')?.click(); } }), el('div', { className: 'olist' }), el('div', { className: 'ofoot' }, el('span', { textContent: store.get('account', null)?.user || 'Guest' }), btn('btn', 'Lock', lock, '🔒 Lock'), btn('btn', 'Leave Test OS', stopOS, '⏻ Leave Test OS')));
   start.querySelector('input').setAttribute('aria-label', 'Search for apps, files and games');
-  const bin = el('i', { className: 'oicon', textContent: '🗑️' }); bin.style.background = 'linear-gradient(145deg,#eef2f7,#9fb0c6)';
-  desk.append(el('div', { className: 'oicons' }, ...Object.keys(APPS).map(k => shortcut(k, APPS[k][0], icon(k), () => openApp(k), () => appMenu(k))), shortcut('bin', 'Recycle bin', bin, () => openApp('files', { show: 'bin' }), () => [['Open', () => openApp('files', { show: 'bin' })]])));
+  desk.append(el('div', { className: 'oicons' })); dropOn(desk, OS, () => join(HOME(), 'Desktop'));
   root = el('div', { id: 'os' }, el('div', { className: 'owall' }), desk, start, el('div', { className: 'obar' }, dock, el('div', { className: 'otray' }, sets, clock, btn('oshow', 'Show the desktop', bareDesk))), el('div', { className: 'onight', hidden: true }), el('div', { className: 'odim' }));
   root.addEventListener('pointerdown', e => { if (popped && !popped.box.contains(e.target) && !popped.by?.contains(e.target)) unpop(); }, true);
   desk.addEventListener('pointerdown', e => { if (e.target === desk || e.target.className === 'oicons') { if (overview) leaveView(); focus(null); } });
-  desk.addEventListener('contextmenu', e => { if (e.target !== desk && e.target.className !== 'oicons') return; e.preventDefault(); ctx(e.clientX, e.clientY, [['New note', () => openApp('notepad', { file: '' })], ['New drawing', () => openApp('paint', { file: '' })], null, ['Next wallpaper', () => { const k = Object.keys(WALLS); setLook({ wall: k[(k.indexOf(look().wall) + 1) % k.length] }); }], ['Put icons in order', OS.tidy], ['Personalize', () => openApp('personalize')], null, ['Task Manager', () => openApp('manager')], ['Terminal', () => openApp('terminal')]]); });
-  document.body.append(root); document.body.classList.add('os'); if (document.activeElement !== document.body) document.activeElement?.blur(); dress(); icons();
+  desk.addEventListener('contextmenu', e => { if (e.target !== desk && e.target.className !== 'oicons') return; e.preventDefault(); ctx(e.clientX, e.clientY, [...folderMenu(OS, join(HOME(), 'Desktop')), null, ['Next wallpaper', () => { const k = Object.keys(WALLS); setLook({ wall: k[(k.indexOf(look().wall) + 1) % k.length] }); }], ['Put icons in order', OS.tidy], ['Personalize', () => openApp('personalize')], null, ['Task Manager', () => openApp('manager')], ['Terminal', () => openApp('terminal')], ...(gone.any() ? [null, ['Repair Test OS', repair]] : [])]); });
+  document.body.append(root); document.body.classList.add('os'); if (document.activeElement !== document.body) document.activeElement?.blur(); dress(); shownDesk = ''; lost = new Set(Object.keys(gone.all())); fillDesk(); if (left('explorer') && !left('kernel')) changed();
   if (!windows) { const b = el('div', { className: 'oboot' }, logo(), el('div', { className: 'ospin' }), el('p', { textContent: 'Test OS' })); root.append(b); setTimeout(() => b.classList.add('gone'), 1300); setTimeout(() => b.remove(), 1800); if (!still()) desk.animate([{ transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 900, delay: 1250, easing: OUT, fill: 'backwards' }); }
-  ticking = [setInterval(tick, 1000), setInterval(watch, 250)]; addEventListener('keydown', keys, true); addEventListener('resize', fit); addEventListener('pagehide', flush); addEventListener('os-files', wallGone); window.sicOpen = openApp;
+  ticking = [setInterval(tick, 1000), setInterval(watch, 250)]; addEventListener('keydown', keys, true); addEventListener('resize', fit); addEventListener('pagehide', flush); addEventListener('os-files', wallGone); for (const e of ['os-files', 'os-dirs']) addEventListener(e, fillDesk); addEventListener('os-gone', changed); window.sicOpen = openApp;
+  if (left('kernel') || left('boot')) { broken(); return; }
   navigator.getBattery?.().then(b => { power = b; tick(); }).catch(() => {});
   const open = windows || look().again && spots().open || []; for (const at of Array.isArray(open) ? open : []) if (APPS[at?.app]) openApp(at.app, { at });
 }
 const wallGone = () => { if (String(look().wall).startsWith('pic:')) dress(); }; // that picture was changed or deleted
 export function stopOS() {
-  if (!root) return; flush(); clearTimeout(saving); spots({ open: look().again ? packed() : [] }); unpop(); popped = null; for (const w of wins.values()) w.stop?.(); wins.clear(); removeEventListener('pagehide', flush); removeEventListener('os-files', wallGone); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); front = null; clearTimeout(shut); shut = 0; ticking.forEach(clearInterval); removeEventListener('keydown', keys, true); removeEventListener('resize', fit); const old = root; root = null; old.inert = true; old.id = 'osout'; old.classList.add('osbye'); for (const f of old.querySelectorAll('iframe')) f.remove(); setTimeout(() => old.remove(), still() ? 0 : 300); document.body.classList.remove('os'); delete window.sicOpen; onexit?.();
+  if (!root) return; flush(); clearTimeout(saving); spots({ open: look().again ? packed() : [] }); unpop(); popped = null; for (const w of wins.values()) w.stop?.(); wins.clear(); removeEventListener('pagehide', flush); removeEventListener('os-files', wallGone); for (const e of ['os-files', 'os-dirs']) removeEventListener(e, fillDesk); removeEventListener('os-gone', changed); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); front = null; clearTimeout(shut); shut = 0; ticking.forEach(clearInterval); removeEventListener('keydown', keys, true); removeEventListener('resize', fit); const old = root; root = null; old.inert = true; old.id = 'osout'; old.classList.add('osbye'); for (const f of old.querySelectorAll('iframe')) f.remove(); setTimeout(() => old.remove(), still() ? 0 : 300); document.body.classList.remove('os'); delete window.sicOpen; onexit?.();
 }
 // The owner refreshed everyone: the same windows open again, each where it was.
 addEventListener('sic-keep', e => {

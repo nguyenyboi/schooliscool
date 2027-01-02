@@ -25,6 +25,9 @@ const best = (n, v) => { const b = store.get('best', {}); if (v > (b[n] || 0)) {
 export const bestScores = () => store.get('best', {});
 export const gameNames = () => G.map(g => g[0]);
 
+// In Test OS, games can be deleted (js/osdisk.js).
+const deleted = n => { const g = window.sicApp ? store.get('osgone', {}) : {}; return `c:\\program files\\games\\${n}.exe`.toLowerCase() in (g || {}); };
+
 export function initGames() {
   const cv = $('cv'), ctx = cv.getContext('2d'), art = i => `img/covers/${i}.webp`;
   let favs = store.get('favs', []), recent = store.get('recent', []), paused = false, index = 0, kind = 'all';
@@ -47,12 +50,12 @@ export function initGames() {
     const ends = () => { a.disabled = line.scrollLeft < 4; b.disabled = line.scrollLeft > line.scrollWidth - line.clientWidth - 4; }; line.addEventListener('scroll', ends, { passive: true }); new ResizeObserver(ends).observe(line);
     return el('section', { className: 'shelf' }, el('div', { className: 'shelfhead' }, el('h3', { textContent: title }), el('span', { className: 'arrows' }, a, b)), line);
   };
-  const row = (title, list) => list.length ? [shelf(title, el('div', {}, ...list.map(c => { const b = el('button', { type: 'button', onclick: e => start(c.i, e.currentTarget.querySelector('img')) }, el('img', { src: art(c.i), alt: '', width: 320, height: 320, loading: 'lazy' }), el('b', { textContent: c.n }), el('small', { textContent: bestScores()[c.n] ? `Best ${bestScores()[c.n]}` : LABELS[c.kind] })); b.style.setProperty('--c', G[c.i][2]); return b; })))] : [];
+  const row = (title, list) => (list = list.filter(c => !deleted(c.n))).length ? [shelf(title, el('div', {}, ...list.map(c => { const b = el('button', { type: 'button', onclick: e => start(c.i, e.currentTarget.querySelector('img')) }, el('img', { src: art(c.i), alt: '', width: 320, height: 320, loading: 'lazy' }), el('b', { textContent: c.n }), el('small', { textContent: bestScores()[c.n] ? `Best ${bestScores()[c.n]}` : LABELS[c.kind] })); b.style.setProperty('--c', G[c.i][2]); return b; })))] : [];
   let order0 = null; const shelves = () => { order0 ??= cards.slice(FRESH).sort(() => Math.random() - .5); $('shelves').replaceChildren(...row('Keep playing', recent.slice(0, 12).map(n => cards.find(c => c.n === n)).filter(Boolean)), ...row('New games', order0)); };
-  $('list').append(...cards.map(c => c.card));
+  $('list').append(...cards.map(c => c.card)); cards.forEach(c => { if (deleted(c.n)) c.card.style.display = 'none'; });
 
   // ---- the big picture on top: five games, one at a time ----
-  const hero = $('hero'), five = [...cards.slice(FRESH).sort(() => Math.random() - .5).slice(0, 3), ...cards.slice(0, FRESH).sort(() => Math.random() - .5).slice(0, 2)].sort(() => Math.random() - .5); let at = -1, wait = 0, seen = performance.now();
+  const hero = $('hero'), five = [...cards.slice(FRESH).sort(() => Math.random() - .5).slice(0, 3), ...cards.slice(0, FRESH).sort(() => Math.random() - .5).slice(0, 2)].filter(c => !deleted(c.n)).sort(() => Math.random() - .5); let at = -1, wait = 0, seen = performance.now();
   const dots = five.map((c, i) => el('button', { type: 'button', ariaLabel: `Show ${c.n}`, onclick: () => spot(i) }, el('i')));
   const spot = i => {
     if (i === at) return; const c = five[at = i], old = hero.querySelector('.slide'), pic = el('img', { src: art(c.i), alt: '', width: 320, height: 320 }), back = el('img', { src: art(c.i), alt: '', className: 'far' });
@@ -63,7 +66,7 @@ export function initGames() {
     pic.animate([{ transform: 'translateX(70px) rotate(12deg) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 700, easing: 'cubic-bezier(.2,.9,.2,1)' });
     [...text.children].forEach((k, n) => k.animate([{ transform: 'translateY(18px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 480, delay: 60 + n * 70, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
   };
-  const line = el('div', { className: 'dots' }, ...dots); hero.append(line); spot(0);
+  if (!five.length) { hero.hidden = true; five.push(cards[0]); } const line = el('div', { className: 'dots' }, ...dots); hero.append(line); spot(0);
   setInterval(() => { // it waits while you look at it, and while it isn't on the screen
     const now = performance.now(), gone = Math.min(400, now - seen); seen = now; if (!moving() || document.hidden || !hero.offsetParent || hero.matches(':hover') || hero.contains(document.activeElement) || scrollY > 300) return;
     wait += gone; dots[at].style.setProperty('--p', Math.min(1, wait / 7000)); if (wait >= 7000) spot((at + 1) % five.length);

@@ -42,7 +42,10 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/account.js`, `supabase/accounts.sql` | Signing in, and keeping the save in the account |
 | `js/gate.js`, `js/powers.js`, `js/notice.js`, `supabase/owner.sql`, `supabase/powers.sql` | Kicking people off the site, and the panel for the owner and moderators |
 | `js/os.js`, `css/os.css` | Test OS: the desktop, its windows and the browser |
-| `js/osapps.js` | Apps that only exist in Test OS: Notepad, Paint, Files, Task Manager, Personalize |
+| `js/osapps.js` | Apps that only exist in Test OS: Notepad, Paint, Task Manager, Personalize |
+| `js/osdisk.js` | The C: drive of Test OS: folders, added files (IndexedDB), zip files, and the system files that break something when deleted |
+| `js/osfiles.js` | Files and the viewer: right-click menus, adding files from the computer, the recycle bin |
+| `js/osexe.js` | Runs 32-bit Windows programs in a sealed frame (`vendor/wine/`) |
 | `js/osterm.js`, `js/oscmds.js` | The Terminal, and what every Windows command does (from Microsoft's docs, CC BY 4.0) |
 | `js/osmemz.js` | MEMZ.exe: a harmless pretend version that only draws on the Test OS desktop |
 | `js/looks.js`, `supabase/tags.sql`, `supabase/looks.sql` | Chat profiles: tags and their styles, name colors, pictures, and the card you get by clicking someone |
@@ -53,12 +56,12 @@ Shown next to the site name. Change it in `index.html` (`id="version"`) with eac
 | `js/ai.js` | Loads and runs the AI |
 | `js/prefs.js`, `js/settings.js` | Saved settings, and the Settings tab |
 | `model/` | The two AIs, Qwen3.5-0.8B (Smart) and SmolLM2-360M-Instruct (Fast), both Q4_K_M GGUF, split into 45 MB parts for GitHub |
-| `vendor/` | wllama 4.1.0, which runs llama.cpp in the browser |
+| `vendor/` | wllama 4.1.0, which runs llama.cpp in the browser, and `wine/`, which runs Windows programs (see its README) |
 | `img/covers/` | One cover per game, numbered by position in `G`. Add one when you add a game, and give the game a kind in `js/arcade.js`. |
 
 ## Licenses
 
-Qwen3.5 and SmolLM2: Apache 2.0. wllama: MIT. Figtree and Cabin Sketch: OFL. Game icons: Twemoji, CC BY 4.0.
+Qwen3.5 and SmolLM2: Apache 2.0. wllama: MIT. Boxedwine: GPL 2, with Wine: LGPL 2.1 (sources in `vendor/wine/README.md`). Figtree and Cabin Sketch: OFL. Game icons: Twemoji, CC BY 4.0.
 
 ## Chat with real people
 

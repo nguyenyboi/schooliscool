@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>Windows program</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#box{height:100%;display:grid;place-items:center}canvas{display:block;outline:0;background:#3a6ea5}</style>
+<div id="box"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
+<script>
+// Runs one Windows program. js/osexe.js puts this page in a sealed frame (its own origin, so it can't see the site's saves or accounts) and sends it everything it needs.
+var Module, home, sent = {}, say = (type, more) => parent.postMessage({ exe: type, ...more }, '*');
+// Fills the window without stretching, so a click lands where it looks like it does.
+const fit = () => { const c = document.getElementById('canvas'), k = Math.min(innerWidth / c.width, innerHeight / c.height, 3); for (const [p, v] of [['width', c.width * k | 0], ['height', c.height * k | 0]]) if (c.style.getPropertyValue(p) !== v + 'px') c.style.setProperty(p, v + 'px', 'important'); };
+addEventListener('resize', fit); setInterval(fit, 500);
+const HOME = '/root/home/username/files';
+onerror = m => say('crash', { text: String(m) }); onunhandledrejection = e => say('crash', { text: String(e.reason) });
+addEventListener('message', e => {
+  if (e.source !== parent || Module || !e.data?.zip) return; const d = e.data, add = text => document.head.append(Object.assign(document.createElement('script'), { text }));
+  add(d.browserfs); const B = BrowserFS, FSS = B.FileSystem, Buffer = B.BFSRequire('buffer').Buffer, path = B.BFSRequire('path'), canvas = document.getElementById('canvas'); canvas.width = 800; canvas.height = 600; fit();
+  const flag = { isReadable: () => false, isWriteable: () => true, isTruncating: () => true, isAppendable: () => false, isSynchronous: () => false, isExclusive: () => false, pathExistsAction: () => 2, pathNotExistsAction: () => 3 };
+  Module = {
+    arguments: ['-root', '/root', ...(d.sound ? [] : ['-nosound']), '-w', HOME.slice(5) + '/', '/bin/wine', ...d.run], wasmBinary: d.wasm, canvas, postRun: [], locateFile: f => f,
+    print: (...t) => say('out', { text: t.join(' ') }), printErr: (...t) => say('log', { text: t.join(' ') }), setStatus() {}, monitorRunDependencies() {}, onExit: () => say('end'), quit: () => say('end'),
+    preRun: [() => {
+      Module.addRunDependency('files');
+      FSS.ZipFS.Create({ zipData: Buffer.from(d.zip) }, (e1, zip) => FSS.OverlayFS.Create({ readable: zip, writable: new FSS.InMemory() }, (e2, root) => {
+        if (e1 || e2) return say('crash', { text: String(e1 || e2) });
+        try { root.unlinkSync('/root/lib/wine/wineboot.exe.so'); } catch {} // the long "first start" isn't needed: this copy is already set up
+        try { root.unlinkSync('/root/usr/lib/i386-linux-gnu/wine/wine/wineboot.exe.so'); } catch {}
+        home = new FSS.InMemory(); for (const f of d.files) { let at = ''; for (const s of f.path.split('/').slice(0, -1)) { at += '/' + s; try { home.mkdirSync(at, 511); } catch {} } home.writeFileSync('/' + f.path, Buffer.from(f.data), null, flag, 511); }
+        scan(true); const all = new FSS.MountableFileSystem(); all.mount('/', root); all.mount(HOME, home); B.initialize(all); FS.createFolder(FS.root, 'root', true, true); FS.mount(new B.EmscriptenFS(), { root: '/root' }, '/root');
+        say('start'); setInterval(scan, 3000); canvas.focus(); Module.removeRunDependency('files');
+      }));
+    }],
+  };
+  add(d.boxedwine); addEventListener('pointerdown', () => { canvas.focus(); say('touch'); }, true);
+});
+// What the program saved next to itself goes back to the C: drive, so high scores and documents are kept.
+function scan(first) {
+  const go = dir => { for (const n of home.readdirSync(dir)) { const p = (dir === '/' ? '' : dir) + '/' + n; let s; try { s = home.statSync(p, false); } catch { continue; } if (s.isDirectory()) { go(p); continue; } const key = s.size + '/' + +s.mtime; if (sent[p] === key) continue; const was = sent[p]; sent[p] = key; if (first === true || s.size > 2e7) continue; if (!was || was !== key) { const b = home.readFileSync(p, null, { isReadable: () => true, isWriteable: () => false, isTruncating: () => false, isAppendable: () => false, isSynchronous: () => false, isExclusive: () => false, pathExistsAction: () => 0, pathNotExistsAction: () => 1 }); say('file', { path: p.slice(1), data: new Uint8Array(b).slice() }); } } };
+  try { go('/'); } catch (e) { say('log', { text: 'scan: ' + e }); }
+}
+say('ready');
+</script>

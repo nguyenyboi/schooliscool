@@ -8,7 +8,7 @@ import { openPowers, tag } from './powers.js';
 import { pickName } from './names.js';
 import { editLook } from './looks.js';
 
-const MINE = ['sic_human', 'sic_account', 'sic_chatkey', 'sic_peopleok', 'sic_chatside', 'sic_out', 'sic_noticeseen', 'sic_musicoff', 'sic_volume', 'sic_powerspot', 'sic_ospics', 'sic_osdesk', 'sic_aimodel']; // about this device, so not part of the save
+const MINE = ['sic_human', 'sic_account', 'sic_chatkey', 'sic_peopleok', 'sic_chatside', 'sic_out', 'sic_noticeseen', 'sic_musicoff', 'sic_volume', 'sic_powerspot', 'sic_ospics', 'sic_osraw', 'sic_osdirsmore', 'sic_osgone', 'sic_osdesk', 'sic_aimodel']; // about this device, so not part of the save
 const WHY = {
   user: 'Usernames are 3 to 16 letters, numbers or _.', pass: 'Pick a longer or less common password. It needs at least 8 characters.', taken: 'That username is taken.', bad: 'That username isn\'t allowed. No slurs, sexual words or cussing.', wrong: 'Wrong username or password.',
   locked: 'Too many wrong tries. Wait 5 minutes.', busy: 'Too many tries from here. Wait a while.', kicked: 'That account was kicked from this website.', denied: 'You\'ve been signed out. Sign in again.', data: 'Your save is too big for an account.',
