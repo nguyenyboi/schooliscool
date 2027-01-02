@@ -1,4 +1,4 @@
-import { $, el, calm } from './util.js';
+import { $, el, calm, store } from './util.js';
 import { initAccount } from './account.js';
 
 export const THEMES = { chalk: 'Chalkboard green', midnight: 'Midnight blue', plum: 'Plum', black: 'Black', ocean: 'Deep ocean', ember: 'Ember', arcade: 'Arcade night', coffee: 'Coffee', slate: 'Slate' };
@@ -111,6 +111,11 @@ export function initSettings(root) {
   addEventListener('appinstalled', () => { install.hidden = true; how.textContent = 'Installed.'; });
   install.onclick = async () => { await prompt?.prompt(); prompt = null; install.hidden = true; };
   group('Install as an app', how, install);
+
+  // ---- Test OS ----
+  const fixed = el('p', { className: 'muted' }); fixed.setAttribute('role', 'status');
+  group('Test OS', el('p', { className: 'muted', textContent: 'Puts back every system file and app you deleted, and the desktop icons and windows go back to where they started. Your own files, wallpaper and colors stay.' }),
+    el('button', { type: 'button', className: 'btn main', textContent: 'Fix OS', onclick: async () => { const { gone } = await import('./osdisk.js'), n = Object.keys(gone.all()).length; store.set('osdesk', {}); gone.repair(); fixed.textContent = gone.any() ? "Your browser couldn't save the fix." : n ? `Fixed. ${n} deleted ${n === 1 ? 'thing is' : 'things are'} back.` : 'Fixed. Nothing was missing.'; } }), fixed);
 
   group('Reset', el('p', { className: 'muted', textContent: 'Your save is in this browser, and in your account if you\'re signed in. Deleting it here deletes it there too.' }),
     twice('Reset settings', 'Tap again to reset settings', () => { prefs.reset(); sync(); said.textContent = 'Settings are back to default.'; }),
