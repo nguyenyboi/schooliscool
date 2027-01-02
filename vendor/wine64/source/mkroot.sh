@@ -46,10 +46,10 @@ $B ls -l /dev/input /dev/fb0; $B hostname pc; $B ip link set lo up
 Xorg :0 -config /etc/X11/xorg.conf -nolisten tcp -noreset -logfile /tmp/x.log vt1 >/tmp/x.out 2>&1 &
 while ! [ -S /tmp/.X11-unix/X0 ]; do $B sleep 1; if ! $B kill -0 $!; then $B cat /tmp/x.log; break; fi; done; echo "X is up"
 wineserver64 -p; w() { n=0; while ! [ -e $1 ] && [ $n -lt 120 ]; do $B sleep 1; n=$((n+1)); done; }
-wine64 explorer /desktop=shell,800x600 'C:\windows\helper.exe' & w /tmp/ready; echo "desktop"; $B sleep 8; $B echo 3 > /proc/sys/vm/drop_caches
-echo "win notepad" > /tmp/go; $B sleep 14; echo bye > /tmp/go; w /files/.ended; $B rm -f /files/.ended /files/.open
-echo 'con whoami.exe' > /tmp/go; $B sleep 14; echo bye > /tmp/go; w /files/.ended; $B rm -f /files/.ended /files/.open; $B sleep 6
+wine64 explorer /desktop=testos,1024x768 'C:\sic\helper.exe' & w /wine/drive_c/sic/ready; echo "desktop"; $B sleep 8; $B echo 3 > /proc/sys/vm/drop_caches
+cd /wine/drive_c/sic; go() { printf "$1" > /tmp/g; $B mv /tmp/g go; $B sleep 14; $B cat wins; printf 'bye' > /tmp/g; $B mv /tmp/g go; w /wine/drive_c/sic/ended; $B cat ended; $B rm -f ended; }
+go 'win\nC:\\\nnotepad\n'; go 'con\nC:\\\nwhoami.exe\n'; $B rm -f wins go paper; cd /; $B sleep 6
 $B ps | $B grep -v "\["; $B free -m; agent zero; agent zero; $B sync; echo WEBREADY; $B sleep 1; exec agent
 X
 mkdir -p r/wine/drive_c/windows/system32; for z in $(find root/usr/x86_64-w64-mingw32 root/usr/lib/gcc/x86_64-w64-mingw32 -name "*.dll" 2>/dev/null); do x86_64-w64-mingw32-strip --strip-debug -o r/wine/drive_c/windows/system32/$(basename $z) $z; done
-ln -sf busybox r/bin/sh; cp helper.exe r/wine/drive_c/windows/helper.exe; ln -s /files r/wine/drive_c/app; chmod +x r/init.sh
+ln -sf busybox r/bin/sh; mkdir -p r/wine/drive_c/sic; cp helper64.exe r/wine/drive_c/sic/helper.exe; cp stub64.exe r/wine/drive_c/sic/open.exe; chmod +x r/init.sh

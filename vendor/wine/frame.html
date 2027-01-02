@@ -1,39 +1,49 @@
 <!doctype html><meta charset="utf-8"><title>Windows program</title>
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#box{height:100%;display:grid;place-items:center}canvas{display:block;outline:0;background:#3a6ea5}</style>
-<div id="box"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
+<canvas id="canvas" tabindex="0" style="position:absolute;left:0;top:0;outline:0"></canvas>
 <script>
-// Runs one Windows program. js/osexe.js puts this page in a sealed frame (its own origin, so it can't see the site's saves or accounts) and sends it everything it needs.
-var Module, home, sent = {}, say = (type, more) => parent.postMessage({ exe: type, ...more }, '*');
-// Fills the window without stretching, so a click lands where it looks like it does.
-const fit = () => { const c = document.getElementById('canvas'), k = Math.min(innerWidth / c.width, innerHeight / c.height, 3); for (const [p, v] of [['width', c.width * k | 0], ['height', c.height * k | 0]]) if (c.style.getPropertyValue(p) !== v + 'px') c.style.setProperty(p, v + 'px', 'important'); };
-addEventListener('resize', fit); setInterval(fit, 500);
-const HOME = '/root/home/username/files';
+// Runs one Windows program. js/osexe.js puts this page in a sealed, hidden frame (its own origin, so it can't see the site's saves or accounts) and sends it everything it needs.
+// The program's screen goes back as pictures, and Test OS shows each of its windows as one of its own.
+var Module, disk, n = 0; const C = '/root/home/username/.wine/drive_c/', W = 1024, H = 768, canvas = document.getElementById('canvas'), say = (type, more, move) => parent.postMessage({ exe: type, ...more }, '*', move || []), text = b => new TextDecoder().decode(b);
 onerror = m => say('crash', { text: String(m) }); onunhandledrejection = e => say('crash', { text: String(e.reason) });
-addEventListener('message', e => {
-  if (e.source !== parent || Module || !e.data?.zip) return; const d = e.data, add = text => document.head.append(Object.assign(document.createElement('script'), { text }));
-  add(d.browserfs); const B = BrowserFS, FSS = B.FileSystem, Buffer = B.BFSRequire('buffer').Buffer, path = B.BFSRequire('path'), canvas = document.getElementById('canvas'); canvas.width = 800; canvas.height = 600; fit();
-  const flag = { isReadable: () => false, isWriteable: () => true, isTruncating: () => true, isAppendable: () => false, isSynchronous: () => false, isExclusive: () => false, pathExistsAction: () => 2, pathNotExistsAction: () => 3 };
+const flag = (w, a = 0) => ({ isReadable: () => !w, isWriteable: () => w, isTruncating: () => w, isAppendable: () => false, isSynchronous: () => false, isExclusive: () => false, pathExistsAction: () => w ? 2 : 0, pathNotExistsAction: () => w ? 3 : 1 });
+const read = p => { const b = disk.readFileSync(C + p, null, flag(false)); return new Uint8Array(b).slice(); }, write = (p, d) => disk.writeFileSync(C + p, Buf.from(d), null, flag(true), 511), dir = p => { let at = ''; for (const s of p.split('/')) { at += (at && '/') + s; try { disk.mkdirSync(C + at, 511); } catch {} } }, stat = p => { try { return disk.statSync(C + p, false); } catch { return null; } };
+// A picture of the screen whenever it changed.
+let busy = false, fresh = false; const get = canvas.getContext.bind(canvas); canvas.getContext = (k, o) => { const c = get(k, { ...o, preserveDrawingBuffer: true, alpha: false }); if (c && !c.seen) { c.seen = true; for (const f of ['putImageData', 'drawImage', 'drawArrays', 'drawElements', 'clear']) if (c[f]) { const was = c[f].bind(c); c[f] = (...a) => { fresh = true; return was(...a); }; } } return c; };
+setInterval(() => { if (!fresh || busy) return; busy = true; fresh = false; createImageBitmap(canvas).then(pic => say('draw', { pic, w: canvas.width, h: canvas.height }, [pic])).catch(() => {}).finally(() => { busy = false; }); }, 33);
+let Buf; addEventListener('message', e => {
+  if (e.source !== parent || !e.data) return; const d = e.data; if (d.mouse) return sicMouse(...d.mouse); if (d.wheel) return canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -d.wheel * 100, clientX: px, clientY: py, bubbles: true, cancelable: true })); if (d.key) return sicKey(d); if (d.cmd !== undefined) { if (disk) write('sic/cmd', new TextEncoder().encode(d.cmd)); return; }
+  if (Module || !d.zip) return; const add = text => document.head.append(Object.assign(document.createElement('script'), { text }));
+  add(d.browserfs); const B = BrowserFS, FSS = B.FileSystem; Buf = B.BFSRequire('buffer').Buffer; canvas.width = W; canvas.height = H;
   Module = {
-    arguments: ['-root', '/root', ...(d.sound ? [] : ['-nosound']), '-w', HOME.slice(5) + '/', '/bin/wine', ...d.run], wasmBinary: d.wasm, canvas, postRun: [], locateFile: f => f,
+    arguments: ['-root', '/root', ...(d.sound ? [] : ['-nosound']), '-resolution', `${W}x${H}`, '-w', '/home/username/.wine/drive_c/sic/', '/bin/wine', 'helper.exe'], wasmBinary: d.wasm, canvas, postRun: [], locateFile: f => f,
     print: (...t) => say('out', { text: t.join(' ') }), printErr: (...t) => say('log', { text: t.join(' ') }), setStatus() {}, monitorRunDependencies() {}, onExit: () => say('end'), quit: () => say('end'),
     preRun: [() => {
       Module.addRunDependency('files');
-      FSS.ZipFS.Create({ zipData: Buffer.from(d.zip) }, (e1, zip) => FSS.OverlayFS.Create({ readable: zip, writable: new FSS.InMemory() }, (e2, root) => {
-        if (e1 || e2) return say('crash', { text: String(e1 || e2) });
-        try { root.unlinkSync('/root/lib/wine/wineboot.exe.so'); } catch {} // the long "first start" isn't needed: this copy is already set up
-        try { root.unlinkSync('/root/usr/lib/i386-linux-gnu/wine/wine/wineboot.exe.so'); } catch {}
-        home = new FSS.InMemory(); for (const f of d.files) { let at = ''; for (const s of f.path.split('/').slice(0, -1)) { at += '/' + s; try { home.mkdirSync(at, 511); } catch {} } home.writeFileSync('/' + f.path, Buffer.from(f.data), null, flag, 511); }
-        scan(true); const all = new FSS.MountableFileSystem(); all.mount('/', root); all.mount(HOME, home); B.initialize(all); FS.createFolder(FS.root, 'root', true, true); FS.mount(new B.EmscriptenFS(), { root: '/root' }, '/root');
-        say('start'); setInterval(scan, 3000); canvas.focus(); Module.removeRunDependency('files');
+      FSS.ZipFS.Create({ zipData: Buf.from(d.zip) }, (e1, zip) => FSS.OverlayFS.Create({ readable: zip, writable: new FSS.InMemory() }, (e2, root) => {
+        if (e1 || e2) return say('crash', { text: String(e1 || e2) }); disk = root;
+        for (const p of ['/root/lib/wine/wineboot.exe.so', '/root/usr/lib/i386-linux-gnu/wine/wine/wineboot.exe.so']) try { root.unlinkSync(p); } catch {} // the long "first start" isn't needed: this copy is already set up
+        for (const p of d.dirs) dir(p); for (const f of d.files) { dir(f.path.split('/').slice(0, -1).join('/')); write(f.path, new Uint8Array(f.data)); } write('sic/cmd', [32]); write('sic/go', new TextEncoder().encode(d.go));
+        sicScan(d.watch); B.initialize(root); FS.createFolder(FS.root, 'root', true, true); FS.mount(new B.EmscriptenFS(), { root: '/root' }, '/root');
+        say('start'); setInterval(sicQuick, 100); setInterval(sicScan, 1500); canvas.focus(); Module.removeRunDependency('files');
       }));
     }],
   };
-  add(d.boxedwine); addEventListener('pointerdown', () => { canvas.focus(); say('touch'); }, true);
+  add(d.boxedwine);
+  const cut = FS.ftruncate; FS.ftruncate = (fd, n) => { cut(fd, n); const f = FS.getStream(fd); if (f?.nfd !== undefined) try { B.BFSRequire('fs').ftruncateSync(f.nfd, n); } catch {} }; // the open file has its own copy, which has to get shorter too
 });
-// What the program saved next to itself goes back to the C: drive, so high scores and documents are kept.
-function scan(first) {
-  const go = dir => { for (const n of home.readdirSync(dir)) { const p = (dir === '/' ? '' : dir) + '/' + n; let s; try { s = home.statSync(p, false); } catch { continue; } if (s.isDirectory()) { go(p); continue; } const key = s.size + '/' + +s.mtime; if (sent[p] === key) continue; const was = sent[p]; sent[p] = key; if (first === true || s.size > 2e7) continue; if (!was || was !== key) { const b = home.readFileSync(p, null, { isReadable: () => true, isWriteable: () => false, isTruncating: () => false, isAppendable: () => false, isSynchronous: () => false, isExclusive: () => false, pathExistsAction: () => 0, pathNotExistsAction: () => 1 }); say('file', { path: p.slice(1), data: new Uint8Array(b).slice() }); } } };
-  try { go('/'); } catch (e) { say('log', { text: 'scan: ' + e }); }
+// The mouse and keyboard come from the windows in Test OS.
+let px = 0, py = 0, held = 0; const fire = (type, b, buttons) => canvas.dispatchEvent(new MouseEvent(type, { clientX: px, clientY: py, screenX: px, screenY: py, button: b, buttons, bubbles: true, cancelable: true, view: window }));
+function sicMouse(x, y, buttons) { px = x; py = y; fire('mousemove', 0, buttons); for (const [bit, b] of [[1, 0], [2, 2], [4, 1]]) if ((buttons ^ held) & bit) fire(buttons & bit ? 'mousedown' : 'mouseup', b, buttons); held = buttons; }
+function sicKey({ key: code, up, name, num, loc, mods }) { const e = new KeyboardEvent(up ? 'keyup' : 'keydown', { code, key: name, location: loc, ...mods, bubbles: true, cancelable: true }); for (const k of ['keyCode', 'which']) Object.defineProperty(e, k, { value: num }); (document.activeElement || canvas).dispatchEvent(e); }
+// The list of windows, and the small notes from the helper.
+const last = {}; function sicQuick() { for (const k of ['wins', 'ended', 'paper']) { const s = stat('sic/' + k); if (!s) continue; const now = s.size + '/' + +s.mtime; if (last[k] === now) continue; try { const t = text(read('sic/' + k)); if (t !== last[k + 't']) say(k, { text: last[k + 't'] = t }); last[k] = now; } catch {} } }
+// What changed on the C: drive goes back to Test OS. A file is sent once it has stopped changing.
+const seen = new Map();
+function sicScan(watch) {
+  const first = Array.isArray(watch); n++; const note = (p, isDir, key, size) => { const s = seen.get(p); if (!s) return seen.set(p, { dir: isDir, key: first ? key : '', sent: first ? key : '', gone: 0, at: n, size }); s.at = n; s.gone = 0; if (s.key === key && s.sent !== key) { s.sent = key; if (isDir) say('dir', { path: p }); else if (size < 3e7) try { const data = read(p); say('file', { path: p, data }); } catch { s.sent = ''; } } s.key = key; };
+  const go = at => { let l; try { l = disk.readdirSync(C + at); } catch { return; } for (const f of l) { const p = at + f; if (!at && /^(windows|sic)$/i.test(f)) continue; const s = stat(p); if (!s) continue; if (s.isDirectory()) { note(p, true, 'd', 0); go(p + '/'); } else note(p, false, s.size + '/' + +s.mtime, s.size); } };
+  go(''); if (first) for (const p of watch) note(p, false, 'w', 0); else { for (const [p, s] of seen) if (s.key === 'w' && stat(p)) s.at = n; const gone = []; for (const [p, s] of seen) if (s.at !== n && s.at !== Infinity && ++s.gone === 2) { gone.push(p); seen.delete(p); } if (gone.length) say('gone', { paths: gone }); }
+  try { for (const f of disk.readdirSync(C + 'sic')) if (/^ask/.test(f) && !seen.has(f)) { const t = text(read('sic/' + f)); if (t) { seen.set(f, { at: Infinity, key: 'w', gone: 0 }); say('ask', { text: t }); } } } catch {}
 }
 say('ready');
 </script>

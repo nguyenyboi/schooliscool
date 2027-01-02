@@ -4,6 +4,7 @@ import { $, el, store, calm } from './util.js';
 import { gameNames } from './arcade.js';
 import { LINKS } from './links.js';
 import { EXTRA, files } from './osapps.js';
+import { endPrograms } from './osexe.js';
 import { addDir, appPath, gone, HOME, join } from './osdisk.js';
 import { dropOn, folderMenu, inside as folder, menuFor, openFile, openItem, signFor } from './osfiles.js';
 
@@ -86,11 +87,11 @@ const hop = k => { if (!still()) dock.querySelector(`[data-app=${k}] .oicon`)?.a
 function place(w) {
   const all = w.max || small(), s = w.box.style; w.box.classList.toggle('max', all); w.maxb.replaceChildren(svg(all ? 'back' : 'max'));
   if (all) { s.left = s.top = 0; s.width = '100%'; s.height = '100%'; return; }
-  w.w = Math.max(320, Math.min(w.w, innerWidth)); w.h = Math.max(240, Math.min(w.h, innerHeight - BAR)); w.x = Math.max(80 - w.w, Math.min(innerWidth - 80, w.x)); w.y = Math.max(0, Math.min(innerHeight - BAR - 36, w.y));
+  const [lw, lh] = w.least || [320, 240]; w.w = Math.max(lw, Math.min(w.w, innerWidth)); w.h = Math.max(lh, Math.min(w.h, innerHeight - BAR)); w.x = Math.max(80 - w.w, Math.min(innerWidth - 80, w.x)); w.y = Math.max(0, Math.min(innerHeight - BAR - 36, w.y));
   s.left = `${w.x}px`; s.top = `${w.y}px`; s.width = `${w.w}px`; s.height = `${w.h}px`;
 }
 function focus(w) {
-  menu(false); unpop(); if (w && overview) return leaveView(w); if (!w) { front = null; } else { if (w.min) { w.min = false; w.box.hidden = false; anim(w, [docked(w), REST], 340, OUT); } if (front !== w) w.box.style.zIndex = ++top; front = w; }
+  menu(false); unpop(); if (w && overview) return leaveView(w); if (!w) { front = null; } else { if (w.min) { w.min = false; w.box.hidden = false; anim(w, [docked(w), REST], 340, OUT); } if (front !== w) w.box.style.zIndex = ++top; front = w; w.focused?.(); }
   for (const o of wins.values()) o.box.classList.toggle('front', o === front); tasks(); remember();
 }
 const next = () => focus([...wins.values()].filter(w => !w.min).sort((a, b) => b.box.style.zIndex - a.box.style.zIndex)[0]);
@@ -99,6 +100,8 @@ const inside = w => { try { return w.app !== 'browser' && w.frame?.contentWindow
 const mark = w => { const d = inside(w)?.document; if (!d?.head) return; let s = d.getElementById('oslost'); if (!s) d.head.append(s = Object.assign(d.createElement('style'), { id: 'oslost' })); s.textContent = (left('font') ? '*{font-family:"Courier New",monospace!important}' : '') + (left('cursor') ? '*{cursor:none!important}' : '') + (left('gfx') ? '*{border-radius:0!important;box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important}' : ''); };
 const tell = (w, type, detail) => { const f = inside(w); if (f) f.dispatchEvent(new f.CustomEvent(type, { detail })); };
 function minimize(w) { tell(w, 'sic', { type: 'pause' }); w.min = true; anim(w, [REST, docked(w)], 260, IN, () => { w.box.hidden = true; }); next(); }
+// A window of a Windows program only closes when the program says so (it may want to save first).
+const shutting = w => w.ask ? w.ask() : close(w);
 function close(w) { w.flush?.(); w.stop?.(); keepSize(w); wins.delete(w.app); w.box.inert = true; w.box.style.pointerEvents = 'none'; anim(w, [REST, { opacity: 0, transform: 'scale(.9)' }], 170, 'ease-in', () => w.box.remove()); next(); pins(); }
 const toggle = w => { glide(w, () => { w.max = !w.max; if (!w.max) loose(w); place(w); }); keepSize(w); };
 // Parts of the screen a window can fill: [left, top, width, height] from 0 to 1.
@@ -107,29 +110,29 @@ const area = v => { const [x, y, w, h] = ZONES[v], W = innerWidth, H = innerHeig
 const loose = w => { if (w.free) Object.assign(w, w.free); w.free = null; }; // back to the size it had before it was snapped
 const settle = (w, v) => { w.max = v === 'full'; if (w.max) return; w.free ||= { x: w.x, y: w.y, w: w.w, h: w.h }; Object.assign(w, area(v)); };
 const snapTo = (w, v) => { if (small()) return; glide(w, () => { settle(w, v); place(w); }); };
-const keepSize = w => { const { x, y, w: W, h } = w.free || w; if (root && !small()) spots({ size: { ...spots().size, [w.app]: { x, y, w: W, h, max: w.max } } }); };
-const packed = () => [...wins.values()].filter(w => w.app !== 'exe').sort((a, b) => a.box.style.zIndex - b.box.style.zIndex).map(w => ({ app: w.app, x: w.x, y: w.y, w: w.w, h: w.h, max: w.max, minned: w.min, free: w.free, url: w.keep?.(), file: w.file }));
+const keepSize = w => { if (/^exe/.test(w.app)) return; const { x, y, w: W, h } = w.free || w; if (root && !small()) spots({ size: { ...spots().size, [w.app]: { x, y, w: W, h, max: w.max } } }); };
+const packed = () => [...wins.values()].filter(w => !/^exe/.test(w.app)).sort((a, b) => a.box.style.zIndex - b.box.style.zIndex).map(w => ({ app: w.app, x: w.x, y: w.y, w: w.w, h: w.h, max: w.max, minned: w.min, free: w.free, url: w.keep?.(), file: w.file }));
 let saving = 0; const remember = () => { clearTimeout(saving); saving = setTimeout(() => { if (root) spots({ open: look().again ? packed() : [] }); }, 400); };
 function layouts(w) { // the little pictures under the maximize button
   if (small() || !wins.has(w.app) || popped?.name === 'layouts') return; const box = el('div', { className: 'olays' }, ...[['left', 'right'], ['big', 'side'], ['tl', 'tr', 'bl', 'br']].map(set => el('div', { className: 'olay' }, ...set.map(v => { const b = btn('', { left: 'Left half', right: 'Right half', big: 'Left two thirds', side: 'Right third', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' }[v], () => { unpop(); focus(w); snapTo(w, v); }), z = ZONES[v]; b.style.cssText = `left:${z[0] * 100}%;top:${z[1] * 100}%;width:${z[2] * 100}%;height:${z[3] * 100}%`; return b; }))));
   const r = w.maxb.getBoundingClientRect(); pop('layouts', null, box, false); box.style.left = `${Math.max(6, Math.min(innerWidth - box.offsetWidth - 6, r.left + r.width / 2 - box.offsetWidth / 2))}px`; box.style.top = `${r.bottom + 4}px`; box.onpointerleave = () => setTimeout(() => { if (popped?.box === box && !box.matches(':hover')) unpop(); }, 250);
 }
 
-export function openApp(app, { game, at, file, show, admin } = {}) {
+export function openApp(app, { game, at, file, show, admin, place: put } = {}) {
   if (!root || !APPS[app]) return; if (!APPS[app].hidden && gone.has(appPath(OS, app))) return void toast('').end(`${APPS[app][0]} was deleted. Put it back from the recycle bin.`, true); if (app === 'browser' && left('net')) return void toast('').end('No internet: the network driver is missing.', true);
   const had = wins.get(app); if (had && admin && !had.admin) { close(had); return openApp(app, { game, at, file, show, admin }); }
   if (had) { focus(had); if (game) inside(had)?.sicPlay?.(game); if (file !== undefined) had.open?.(file); if (show) had.show?.(show); return keyboard(had); }
-  const n = wins.size % 6, [, , , make, dw = 1000, dh = 700] = APPS[app], was = spots().size?.[app], w = { app, file, admin: !!admin, w: Math.min(dw, innerWidth * (make ? .9 : .74)), h: Math.min(dh, (innerHeight - BAR) * .84), max: false, min: false, ...(was && [was.x, was.y, was.w, was.h].every(Number.isFinite) ? was : {}), ...at }; w.x ??= (innerWidth - w.w) / 2 - 60 + n * 28; w.y ??= Math.max(0, Math.min(innerHeight - BAR - w.h - 4, (innerHeight - BAR - w.h) / 2 - 40 + n * 28));
+  const n = wins.size % 6, [, , , make, dw = 1000, dh = 700] = APPS[app], was = spots().size?.[app], w = { app, file, admin: !!admin, w: Math.min(dw, innerWidth * (make ? .9 : .74)), h: Math.min(dh, (innerHeight - BAR) * .84), max: false, min: false, ...(was && [was.x, was.y, was.w, was.h].every(Number.isFinite) ? was : {}), ...at, ...put }; w.x ??= (innerWidth - w.w) / 2 - 60 + n * 28; w.y ??= Math.max(0, Math.min(innerHeight - BAR - w.h - 4, (innerHeight - BAR - w.h) / 2 - 40 + n * 28));
   const name = APPS[app][0], head = el('span', { textContent: admin ? `Administrator: ${name}` : name }), bar = el('div', { className: 'otitle' }), grip = el('div', { className: 'ogrip' });
   w.maxb = btn('octl', 'Maximize or restore', () => { unpop(); toggle(w); }); let wait = 0; w.maxb.onpointerenter = e => { if (e.pointerType === 'mouse') wait = setTimeout(() => layouts(w), 500); }; w.maxb.onpointerleave = w.maxb.onpointerdown = () => clearTimeout(wait); w.box = el('section', { className: 'owin' }); w.box.setAttribute('aria-label', name);
-  w.title = t => { head.textContent = t; }; bar.append(icon(app), head, btn('octl', 'Minimize', () => minimize(w), svg('min')), w.maxb, btn('octl oclose', 'Close', () => close(w), svg('close')));
+  w.title = t => { head.textContent = t; }; bar.append(icon(app), head, btn('octl', 'Minimize', () => minimize(w), svg('min')), w.maxb, btn('octl oclose', 'Close', () => shutting(w), svg('close')));
   w.box.append(bar); if (!make) w.frame = el('iframe', { title: name, allow: 'fullscreen; autoplay; clipboard-write; gamepad', allowFullscreen: true });
   if (make) { w.body = el('div', { className: 'obody' }); w.box.append(w.body); make(w, OS); if (show) w.show?.(show); } else if (app === 'browser') browser(w); else {
     w.frame.src = `index.html?app=${app}${game ? `&game=${encodeURIComponent(game)}` : ''}#/${app}`; w.box.append(w.frame);
     w.frame.onload = () => { mark(w); const f = inside(w); f?.addEventListener('pointerdown', () => { if (front !== w || opened() || popped) focus(w); }, true); f?.addEventListener('keydown', keys, true); keyboard(w); };
   }
   w.box.append(grip); w.box.addEventListener('pointerdown', () => { if (front !== w || overview) focus(w); });
-  bar.oncontextmenu = e => { e.preventDefault(); ctx(e.clientX, e.clientY, [[w.max ? 'Restore' : 'Maximize', () => toggle(w)], ['Minimize', () => minimize(w)], null, ['Left half', () => snapTo(w, 'left')], ['Right half', () => snapTo(w, 'right')], null, ['Close', () => close(w)]]); };
+  bar.oncontextmenu = e => { e.preventDefault(); ctx(e.clientX, e.clientY, [[w.max ? 'Restore' : 'Maximize', () => toggle(w)], ['Minimize', () => minimize(w)], null, ['Left half', () => snapTo(w, 'left')], ['Right half', () => snapTo(w, 'right')], null, ['Close', () => shutting(w)]]); };
   bar.ondblclick = e => { if (!e.target.closest('button')) toggle(w); }; drag(bar, w, false); drag(grip, w, true);
   wins.set(app, w); pins(); desk.append(w.box); place(w); focus(w); hop(app); if (make) keyboard(w); if (w.minned) { w.min = w.box.hidden = true; next(); } else if (!at) anim(w, [{ opacity: 0, transform: 'translateY(36px) scale(.88)' }, REST], 360, OUT);
 }
@@ -146,7 +149,7 @@ function drag(handle, w, size) {
     if (size) { w.w = g.ww + g.cx; w.h = g.wh + g.cy; place(w); } else w.box.style.transform = `translate(${g.cx}px,${g.cy}px)`;
     g.raf = requestAnimationFrame(step);
   };
-  handle.onpointerdown = e => { if (e.button || e.target.closest('button') || small()) return; g = { x: e.clientX, y: e.clientY, wx: w.x, wy: w.y, ww: w.w, wh: w.h, cx: 0, cy: 0, tx: 0, ty: 0, moved: false, snap: '' }; handle.setPointerCapture(e.pointerId); };
+  handle.onpointerdown = e => { if (e.button || e.target.closest('button') || small() || size && w.fixed) return; g = { x: e.clientX, y: e.clientY, wx: w.x, wy: w.y, ww: w.w, wh: w.h, cx: 0, cy: 0, tx: 0, ty: 0, moved: false, snap: '' }; handle.setPointerCapture(e.pointerId); };
   handle.onpointermove = e => {
     if (!g || size && w.max) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; if (!g.moved && Math.hypot(dx, dy) < 5) return;
     if (!g.moved) { // the frames would swallow the pointer, so they're switched off until it's let go
@@ -217,7 +220,7 @@ function fill(q) {
 function tasks() {
   for (const b of dock.querySelectorAll('[data-app]')) { const w = wins.get(b.dataset.app); b.classList.toggle('on', !!w); b.classList.toggle('front', !!w && w === front); }
 }
-const appMenu = k => { const w = wins.get(k), P = look().pins; if (APPS[k].hidden) return [[w?.min ? 'Show' : 'Minimize', () => w && (w.min ? focus(w) : minimize(w))], ['Close', () => w && close(w)]]; return menuFor(OS, { name: APPS[k][0], path: appPath(OS, k), app: k, more: [P.includes(k) ? ['Unpin from taskbar', () => setLook({ pins: P.filter(x => x !== k) })] : ['Pin to taskbar', () => setLook({ pins: [...P, k] })], ...(w ? [[w.min ? 'Show' : 'Minimize', () => w.min ? focus(w) : minimize(w)], ['Close', () => close(w)]] : []), null] }, w); };
+const appMenu = k => { const w = wins.get(k), P = look().pins; if (APPS[k].hidden) return [[w?.min ? 'Show' : 'Minimize', () => w && (w.min ? focus(w) : minimize(w))], ['Close', () => w && shutting(w)]]; return menuFor(OS, { name: APPS[k][0], path: appPath(OS, k), app: k, more: [P.includes(k) ? ['Unpin from taskbar', () => setLook({ pins: P.filter(x => x !== k) })] : ['Pin to taskbar', () => setLook({ pins: [...P, k] })], ...(w ? [[w.min ? 'Show' : 'Minimize', () => w.min ? focus(w) : minimize(w)], ['Close', () => close(w)]] : []), null] }, w); };
 // The taskbar: what's pinned, then anything else that's open.
 function pins() {
   if (!root) return; const want = [...new Set([...look().pins.filter(k => !gone.has(appPath(OS, k))), ...wins.keys()])], have = [...dock.querySelectorAll('[data-app]')]; if (have.map(b => b.dataset.app).join() !== want.join()) {
@@ -273,11 +276,11 @@ const bareDesk = () => { if (overview) leaveView(); const open = [...wins.values
 
 const KEYS = [['Ctrl + K', 'Start menu and search'], ['Alt + Shift + ← or →', 'Fill half of the screen'], ['Alt + Shift + ↑ or ↓', 'Maximize, or shrink and minimize'], ['Alt + Shift + Tab key ( ` )', 'Next window'], ['Alt + Shift + A', 'See all windows'], ['Alt + Shift + D', 'Show the desktop'], ['Alt + Shift + X', 'Close the window'], ['Alt + Shift + L', 'Lock']]; KEYS[3][0] = 'Alt + Shift + `';
 const keys = e => {
-  if (!root || document.querySelector('dialog[open]') || root.querySelector('.olock,.obsod,.orecover') || document.getElementById('world')) return; const own = e.view === window, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if (!root || document.querySelector('dialog[open]') || root.querySelector('.olock,.obsod,.orecover') || document.getElementById('world')) return; if (e.target.classList?.contains('oprog') && !(e.altKey && e.shiftKey)) return; const own = e.view === window, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' || own && e.key === '/' && !e.target.closest?.('input,textarea,select')) { stop(); if (!own) window.focus(); return menu(!opened()); }
   if (e.key === 'Escape' && own) { if (popped) { stop(); const by = popped.by; unpop(); return by?.focus(); } if (opened()) { menu(false); return $('ostart').focus(); } if (overview) return leaveView(); }
   if (e.altKey && e.shiftKey) {
-    const w = front, act = { ArrowLeft: () => w && snapTo(w, 'left'), ArrowRight: () => w && snapTo(w, 'right'), ArrowUp: () => w && !w.max && toggle(w), ArrowDown: () => w && (w.max ? toggle(w) : w.free ? glide(w, () => { loose(w); place(w); }) : minimize(w)), KeyA: viewAll, KeyD: bareDesk, KeyL: lock, KeyX: () => w && close(w), Backquote: () => { const l = [...wins.values()]; if (l.length) { const n = l[(l.indexOf(front) + 1) % l.length]; focus(n); keyboard(n); } } }[e.code]; if (act) { stop(); if (!e.repeat) act(); } return;
+    const w = front, act = { ArrowLeft: () => w && snapTo(w, 'left'), ArrowRight: () => w && snapTo(w, 'right'), ArrowUp: () => w && !w.max && toggle(w), ArrowDown: () => w && (w.max ? toggle(w) : w.free ? glide(w, () => { loose(w); place(w); }) : minimize(w)), KeyA: viewAll, KeyD: bareDesk, KeyL: lock, KeyX: () => w && shutting(w), Backquote: () => { const l = [...wins.values()]; if (l.length) { const n = l[(l.indexOf(front) + 1) % l.length]; focus(n); keyboard(n); } } }[e.code]; if (act) { stop(); if (!e.repeat) act(); } return;
   }
   if (own && front?.key && (document.activeElement === document.body || front.box.contains(document.activeElement))) front.key(e);
 };
@@ -318,13 +321,17 @@ function changed() {
 }
 const repair = () => { gone.repair(); toast('').end('Repaired. Every system file and app is back.'); };
 // The blue screen, then the repair screen. Test OS only starts again once it's repaired.
-function crash() { if (root.querySelector('.obsod')) return; unpop(); for (const d of root.querySelectorAll('dialog')) d.close(); flush(); const n = el('b', { textContent: '0% complete' }), box = el('div', { className: 'obsod' }, el('h1', { textContent: ':(' }), el('p', { textContent: 'Your device ran into a problem because you deleted kernel.sys. We\'re just collecting some info, and then we\'ll restart for you.' }), n, el('p', { textContent: 'Stop code: KERNEL_MISSING' })); root.append(box); let v = 0; const t = setInterval(() => { v = Math.min(100, v + 7 + Math.random() * 14 | 0); n.textContent = `${v}% complete`; if (v < 100) return; clearInterval(t); setTimeout(() => { if (root?.contains(box)) { box.remove(); broken(); } }, 500); }, 250); }
+function crash() { if (root.querySelector('.obsod')) return; endPrograms(); unpop(); for (const d of root.querySelectorAll('dialog')) d.close(); flush(); const n = el('b', { textContent: '0% complete' }), box = el('div', { className: 'obsod' }, el('h1', { textContent: ':(' }), el('p', { textContent: 'Your device ran into a problem because you deleted kernel.sys. We\'re just collecting some info, and then we\'ll restart for you.' }), n, el('p', { textContent: 'Stop code: KERNEL_MISSING' })); root.append(box); let v = 0; const t = setInterval(() => { v = Math.min(100, v + 7 + Math.random() * 14 | 0); n.textContent = `${v}% complete`; if (v < 100) return; clearInterval(t); setTimeout(() => { if (root?.contains(box)) { box.remove(); broken(); } }, 500); }, 250); }
 function broken() {
   if (root.querySelector('.orecover')) return; const why = left('kernel') ? 'kernel.sys' : 'boot.mgr', box = el('div', { className: 'orecover' }, el('h1', { textContent: 'Test OS didn\'t start' }), el('p', { textContent: `${why} is missing. Your own files are safe.` }), el('div', { className: 'otools' }, btn('btn main', 'Repair Test OS', () => { gone.repair(); OS.restart(); }, 'Repair Test OS'), btn('btn', 'Leave Test OS', () => stopOS(), 'Leave Test OS')));
   for (const c of root.children) c.inert = true; root.append(box); box.querySelector('button').focus();
 }
 // What the apps in js/osapps.js can use.
-const OS = { APPS, WALLS, KEYS, wins, icon, look, setLook, openApp: (...a) => openApp(...a), close: k => { const w = wins.get(k); if (w) close(w); }, hide: k => { const w = wins.get(k); if (w) minimize(w); }, ctx, ask, uac, toast, addDir, lock, leave: () => stopOS(), restart: () => { const again = onexit; onexit = null; stopOS(); setTimeout(() => startOS({ exit: again }), 350); }, games, front: () => front, since: () => began, tidy: () => { spots({ icons: {} }); icons(); } };
+const OS = { APPS, WALLS, KEYS, wins, icon, look, setLook, openApp: (...a) => openApp(...a), close: k => { const w = wins.get(k); if (w) w.kill ? w.kill() : close(w); }, root: () => root,
+  // For the windows of Windows programs (js/osexe.js).
+  addProgram: (k, app, image) => { APPS[k] = Object.assign(app, { hidden: true, image }); }, shut: k => { const w = wins.get(k); if (w) close(w); setTimeout(() => { if (!wins.has(k)) delete APPS[k]; }, 1000); }, nameProgram: (k, t) => { const w = wins.get(k), b = dock.querySelector(`[data-app=${k}]`); if (!w) return; APPS[k][0] = t; w.title(t); w.box.setAttribute('aria-label', t); if (b) { b.title = t; b.setAttribute('aria-label', t); } },
+  sizeProgram: (k, W, H) => { const w = wins.get(k); if (!w || w.max) return; w.w = W; w.h = H; w.free = null; w.least = [Math.min(W, w.least[0]), Math.min(H, w.least[1])]; place(w); }, moveProgram: (k, dx, dy) => { const w = wins.get(k); if (!w || w.max || w.free || root.classList.contains('odrag')) return; w.x += dx; w.y += dy; place(w); },
+  hide: k => { const w = wins.get(k); if (w) minimize(w); }, ctx, ask, uac, toast, addDir, lock, leave: () => stopOS(), restart: () => { const again = onexit; onexit = null; stopOS(); setTimeout(() => startOS({ exit: again }), 350); }, games, front: () => front, since: () => began, tidy: () => { spots({ icons: {} }); icons(); } };
 const flush = () => { for (const w of wins.values()) w.flush?.(); };
 // Clicking in a frame doesn't reach this page, so it's noticed by where the keyboard went.
 const watch = () => { const f = document.activeElement; if (f === active) return; active = f; if (f?.tagName === 'IFRAME') for (const w of wins.values()) if (w.frame === f && !w.min) focus(w); };
@@ -360,7 +367,7 @@ export function startOS({ exit, windows } = {}) {
 }
 const wallGone = () => { if (String(look().wall).startsWith('pic:')) dress(); }; // that picture was changed or deleted
 export function stopOS() {
-  if (!root) return; flush(); clearTimeout(saving); spots({ open: look().again ? packed() : [] }); unpop(); popped = null; for (const w of wins.values()) w.stop?.(); wins.clear(); removeEventListener('pagehide', flush); removeEventListener('os-files', wallGone); for (const e of ['os-files', 'os-dirs']) removeEventListener(e, fillDesk); removeEventListener('os-gone', changed); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); front = null; clearTimeout(shut); shut = 0; ticking.forEach(clearInterval); removeEventListener('keydown', keys, true); removeEventListener('resize', fit); const old = root; root = null; old.inert = true; old.id = 'osout'; old.classList.add('osbye'); for (const f of old.querySelectorAll('iframe')) f.remove(); setTimeout(() => old.remove(), still() ? 0 : 300); document.body.classList.remove('os'); delete window.sicOpen; onexit?.();
+  if (!root) return; endPrograms(); flush(); clearTimeout(saving); spots({ open: look().again ? packed() : [] }); unpop(); popped = null; for (const w of wins.values()) w.stop?.(); wins.clear(); removeEventListener('pagehide', flush); removeEventListener('os-files', wallGone); for (const e of ['os-files', 'os-dirs']) removeEventListener(e, fillDesk); removeEventListener('os-gone', changed); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); front = null; clearTimeout(shut); shut = 0; ticking.forEach(clearInterval); removeEventListener('keydown', keys, true); removeEventListener('resize', fit); const old = root; root = null; old.inert = true; old.id = 'osout'; old.classList.add('osbye'); for (const f of old.querySelectorAll('iframe')) f.remove(); setTimeout(() => old.remove(), still() ? 0 : 300); document.body.classList.remove('os'); delete window.sicOpen; onexit?.();
 }
 // The owner refreshed everyone: the same windows open again, each where it was.
 addEventListener('sic-keep', e => {

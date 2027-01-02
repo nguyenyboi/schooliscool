@@ -1,0 +1,3 @@
+// Stands in for the apps of Test OS inside the little PC. Starting one leaves a note, and the page opens the real thing.
+#include <windows.h>
+void WinMainCRTStartup(void) { char p[MAX_PATH], t[40]; HANDLE f; DWORD g; WCHAR w[MAX_PATH]; static char u[9000]; wsprintfA(t, "C:\\sic\\ask%u-%u", GetTickCount(), GetCurrentProcessId()); GetModuleFileNameW(0, w, MAX_PATH); int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, u, 900, 0, 0); u[n - 1] = '\n'; int m = WideCharToMultiByte(CP_UTF8, 0, GetCommandLineW(), -1, u + n, 8000, 0, 0); f = CreateFileA(t, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0); WriteFile(f, u, n + (m ? m - 1 : 0), &g, 0); CloseHandle(f); ExitProcess(0); }
